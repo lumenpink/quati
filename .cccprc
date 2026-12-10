@@ -1,0 +1,8 @@
+agent_var_lang = portuguese
+primary_forge_type = forgejo
+primary_forge_domain = gambi.2lp.in
+primary_owner = lumen
+primary_repo = quati
+primary_ssh_url = git@gambi.2lp.in:lumen/quati.git
+mirrors = codeberg,github
+mirror_owner = lumenpink

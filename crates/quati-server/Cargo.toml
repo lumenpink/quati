@@ -1,0 +1,28 @@
+[package]
+name = "quati-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Servidor HTTP/SSE Axum e interface SSR do Quati"
+
+[[bin]]
+name = "quati-server"
+path = "src/main.rs"
+
+[dependencies]
+quati-core.workspace = true
+quati-db.workspace = true
+joaju-slides.workspace = true
+joaju-quiz.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+pbkdf2.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+askama.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true

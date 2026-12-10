@@ -1,0 +1,20 @@
+{
+  "abstract": "Projeto quati estruturado conforme a norma GOST v3 e o perfil Lilya.",
+  "icon": "📦",
+  "schema_version": "1.0.0",
+  "site_type": "app",
+  "slug": "quati",
+  "summary": "Sistema offline-first de slides e quizzes em tempo real para sala de aula",
+  "tagline": "Sistema offline-first de slides e quizzes em tempo real para sala de aula",
+  "tags": [
+    "gost",
+    "gosplan",
+    "rust",
+    "transfeminist"
+  ],
+  "theme": {
+    "accent_color": "#cba6f7",
+    "bg_color": "#1e1e2e"
+  },
+  "title": "quati"
+}

@@ -1,0 +1,14 @@
+# Dependências e artefatos de compilação
+/target/
+**/*.rs.bk
+
+# Caches e arquivos locais
+.cache/
+.local/
+.env
+*.tmp
+*.log
+.DS_Store
+
+# Metadados de agentes locais
+.antigravity/

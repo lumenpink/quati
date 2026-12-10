@@ -1,0 +1,7 @@
+# Manifesto Declarativo de Entrega Contínua (CD) — quati
+# Princípio de presença ativa (GOST v3)
+
+[sites]
+target = "cloudflare-pages"
+domain = "quati.2lp.in"
+dir = "site"

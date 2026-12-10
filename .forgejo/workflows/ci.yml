@@ -1,0 +1,31 @@
+name: CI
+
+on:
+push:
+branches: [main]
+pull_request:
+branches: [main]
+
+concurrency:
+group: ${{ github.workflow }}-${{ github.ref }}
+cancel-in-progress: true
+
+jobs:
+check:
+runs-on: ubuntu-latest
+steps:
+- uses: https://gambi.2lp.in/actions/checkout@v4
+      - name: Format Check
+        run: cargo fmt --check
+
+      - name: Clippy Check (Zero Warnings)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Tests
+        run: cargo test --all-targets
+
+- name: GOST Compliance Audit
+run: |
+if command -v cccp >/dev/null 2>&1; then
+cccp check --strict
+fi
