@@ -13,8 +13,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    container:
+      image: gambi.2lp.in/lumen/gost-ci-cross:latest
     steps:
       - uses: https://gambi.2lp.in/actions/checkout@v4
+
+      - name: Configure Gambi Cargo Registry
+        env:
+          TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GAMBI_2LP_IN_TOKEN || secrets.LUMEN_REGISTRY_TOKEN || secrets.FORGEJO_TOKEN }}
+        run: |
+          mkdir -p "$HOME/.cargo"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          if [ -n "$TOKEN" ]; then
+            RAW_TOKEN="${TOKEN#Bearer }"
+            printf '[registries.gambi]\ntoken = "Bearer %s"\n' "$RAW_TOKEN" > "$HOME/.cargo/credentials.toml"
+          fi
+
       - name: Format Check
         run: cargo fmt --check
 
@@ -42,6 +56,17 @@ jobs:
       CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: aarch64-linux-android24-clang
     steps:
       - uses: https://gambi.2lp.in/actions/checkout@v4
+
+      - name: Configure Gambi Cargo Registry
+        env:
+          TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GAMBI_2LP_IN_TOKEN || secrets.LUMEN_REGISTRY_TOKEN || secrets.FORGEJO_TOKEN }}
+        run: |
+          mkdir -p "$HOME/.cargo"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          if [ -n "$TOKEN" ]; then
+            RAW_TOKEN="${TOKEN#Bearer }"
+            printf '[registries.gambi]\ntoken = "Bearer %s"\n' "$RAW_TOKEN" > "$HOME/.cargo/credentials.toml"
+          fi
 
       - name: Build quati-server for aarch64-linux-android
         run: cargo build --release --target aarch64-linux-android -p quati-server

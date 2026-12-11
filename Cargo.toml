@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0-dev.2+20261210.36ec58d"
+version = "0.1.0-dev.3+20261210.dab9522"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://gambi.2lp.in/lumen/quati"
