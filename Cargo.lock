@@ -1243,7 +1243,7 @@ checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "quati-core"
-version = "0.1.0-dev.7+20261211.1150025"
+version = "0.1.0-dev.8+20261211.354ca7d"
 dependencies = [
  "serde",
  "thiserror",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "quati-db"
-version = "0.1.0-dev.7+20261211.1150025"
+version = "0.1.0-dev.8+20261211.354ca7d"
 dependencies = [
  "sqlx",
  "tokio",
@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "quati-server"
-version = "0.1.0-dev.7+20261211.1150025"
+version = "0.1.0-dev.8+20261211.354ca7d"
 dependencies = [
  "askama",
  "axum",

@@ -3,18 +3,24 @@
 pub mod auth;
 pub mod csv_import;
 pub mod pbkdf2_auth;
+pub mod reports;
 pub mod sala;
 pub mod sse;
 pub mod state;
+pub mod sync;
 pub mod ui;
 
 use crate::auth::{
     alterar_senha_handler, login_handler, pin_reset_handler, DEFAULT_PBKDF2_ITERATIONS,
 };
 use crate::csv_import::importar_csv_handler;
+use crate::reports::{diagnostico_questoes_md_handler, relatorio_notas_csv_handler};
 use crate::sala::{controle_handler, entrar_grupo_handler, responder_handler};
 use crate::sse::sessao_eventos_handler;
 use crate::state::AppState;
+use crate::sync::{
+    sync_acervo_file_handler, sync_assets_diff_handler, sync_catalogo_handler, sync_sessoes_handler,
+};
 use crate::ui::{
     login_page_handler, painel_docente_page_handler, projecao_page_handler,
     sala_estudante_page_handler,
@@ -51,6 +57,18 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/api/sessao/{id}/grupo/entrar", post(entrar_grupo_handler))
         .route("/api/sessao/{id}/responder", post(responder_handler))
         .route("/api/sessao/{id}/controle", post(controle_handler))
+        .route(
+            "/api/sessao/{id}/relatorios/notas.csv",
+            get(relatorio_notas_csv_handler),
+        )
+        .route(
+            "/api/sessao/{id}/relatorios/diagnostico.md",
+            get(diagnostico_questoes_md_handler),
+        )
+        .route("/api/sync/catalogo", get(sync_catalogo_handler))
+        .route("/api/sync/assets/diff", post(sync_assets_diff_handler))
+        .route("/api/sync/acervo/{*path}", get(sync_acervo_file_handler))
+        .route("/api/sync/sessoes", post(sync_sessoes_handler))
         .nest_service("/acervo", acervo_service)
         .with_state(state)
 }

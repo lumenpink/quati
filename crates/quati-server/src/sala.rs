@@ -1,5 +1,6 @@
 use crate::auth::{AuthUser, DocenteUser};
 use crate::state::{AppState, EtapaCarregada};
+use crate::sync::enfileirar_sessao_outbox;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
@@ -454,6 +455,10 @@ pub async fn controle_handler(
             .execute(&state.pool)
             .await
             .map_err(internal_err)?;
+
+            enfileirar_sessao_outbox(&state.pool, &sessao_id)
+                .await
+                .map_err(internal_err)?;
 
             state.publish_sse(
                 &sessao_id,

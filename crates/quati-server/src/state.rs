@@ -51,6 +51,7 @@ pub struct AppState {
     pub sessions: Arc<RwLock<HashMap<String, ActiveSessionRuntime>>>,
     pub pbkdf2_iterations: u32,
     pub acervo_dir: PathBuf,
+    pub sync_token: String,
 }
 
 impl AppState {
@@ -62,6 +63,8 @@ impl AppState {
     }
 
     pub fn with_acervo(pool: SqlitePool, pbkdf2_iterations: u32, acervo_dir: PathBuf) -> Self {
+        let sync_token = std::env::var("QUATI_SYNC_TOKEN")
+            .unwrap_or_else(|_| "quati-dev-sync-token".to_string());
         let (sse_tx, _) = broadcast::channel(256);
         Self {
             pool,
@@ -70,6 +73,7 @@ impl AppState {
             sessions: Arc::new(RwLock::new(HashMap::new())),
             pbkdf2_iterations,
             acervo_dir,
+            sync_token,
         }
     }
 
