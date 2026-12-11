@@ -12,9 +12,18 @@ name = "quati-server"
 path = "src/main.rs"
 
 [dependencies]
+quati-core.workspace = true
 quati-db.workspace = true
+joaju-slides.workspace = true
+joaju-quiz.workspace = true
 axum.workspace = true
 tokio.workspace = true
+tokio-stream.workspace = true
 pbkdf2.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+chrono.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

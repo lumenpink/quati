@@ -5,6 +5,15 @@ use quati_server::app_router;
 use quati_server::pbkdf2_auth::calibrate_pbkdf2_iterations;
 use tokio::net::TcpListener;
 
+fn default_db_url() -> String {
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            return format!("sqlite://{home}/quati/quati.db");
+        }
+    }
+    "sqlite://quati/quati.db".to_string()
+}
+
 #[tokio::main]
 async fn main() {
     if std::env::args().any(|a| a == "--benchmark-pbkdf2") {
@@ -15,7 +24,7 @@ async fn main() {
         return;
     }
 
-    let db_url = std::env::var("QUATI_DB_URL").unwrap_or_else(|_| "sqlite://quati.db".to_string());
+    let db_url = std::env::var("QUATI_DB_URL").unwrap_or_else(|_| default_db_url());
     let bind_addr = std::env::var("QUATI_BIND").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
 
     let pool = connect_and_migrate(&db_url)

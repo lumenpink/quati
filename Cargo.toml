@@ -7,19 +7,30 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0-dev.6+20261210.895be91"
+version = "0.1.0-dev.7+20261211.1150025"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://gambi.2lp.in/lumen/quati"
 authors = ["Lumen Pink <hi@lumen.pink>"]
 
 [workspace.dependencies]
+quati-core = { path = "crates/quati-core" }
 quati-db = { path = "crates/quati-db" }
+joaju-slides = { version = "=0.1.0-dev.52", registry = "gambi", default-features = false }
+joaju-quiz = { version = "=0.1.0-dev.4", registry = "gambi" }
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+thiserror = "2.0"
+uuid = { version = "1", features = ["v7", "serde"] }
 tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
 sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
 axum = "0.8"
 pbkdf2 = { version = "0.12", features = ["simple", "std"] }
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+chrono = { version = "0.4", features = ["clock"] }
 
 [profile.release]
 opt-level = 3
