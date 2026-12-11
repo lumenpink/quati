@@ -16,6 +16,8 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 .bar>div{height:100%;background:#10b981;width:100%;transition:width .1s linear}
 .opt{display:block;width:100%;text-align:left;padding:.7rem;margin:.4rem 0;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;cursor:pointer;font-size:1rem}
 .opt:hover{border-color:#0ea5e9}
+input[type=text]{width:100%;padding:.65rem;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:1rem;margin:.4rem 0}
+.btn-send{padding:.65rem 1rem;border-radius:8px;border:none;background:#0ea5e9;color:#0f172a;font-weight:700;cursor:pointer;margin-top:.4rem}
 img,video{max-width:100%;border-radius:8px}
 .hidden{display:none}
 </style>
@@ -33,6 +35,7 @@ img,video{max-width:100%;border-radius:8px}
   <p id="status">Conectando à sala...</p>
   <div id="timer-wrap" class="hidden"><div class="bar"><div id="timer-fill"></div></div><small id="timer-txt"></small></div>
   <div id="stage"></div>
+  <div id="opcoes"></div>
   <div id="lobby"></div>
 </section>
 <section id="v-pend" class="card hidden">
@@ -40,7 +43,8 @@ img,video{max-width:100%;border-radius:8px}
   <ul id="pend-list"></ul>
 </section>
 <script>
-const SID="{{ sessao_id }}",stage=document.getElementById('stage'),st=document.getElementById('status'),
+const SID="{{ sessao_id }}",stage=document.getElementById('stage'),opcoes=document.getElementById('opcoes'),
+lobby=document.getElementById('lobby'),st=document.getElementById('status'),
 tw=document.getElementById('timer-wrap'),tf=document.getElementById('timer-fill'),tt=document.getElementById('timer-txt'),
 pl=document.getElementById('pend-list'),pn=document.getElementById('pend-n'),gb=document.getElementById('grp-badge');
 let raf=0;
@@ -59,6 +63,50 @@ async function enviar(etapa,payload,tardia){
   const r=await fetch(`/api/sessao/${SID}/responder`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({etapa_idx:etapa,tardia,resposta:payload})});
   const d=await r.json();st.textContent=r.ok?`Resposta registrada (+${d.pontos_obtidos} pts)`:(d.erro||'Erro ao enviar');
 }
+async function entrarGrupo(gid){
+  const r=await fetch(`/api/sessao/${SID}/grupo/entrar`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grupo_id:gid})});
+  const d=await r.json();st.textContent=r.ok?'Entrou no grupo!':(d.erro||'Erro');
+}
+function renderQuestao(d){
+  opcoes.innerHTML='';stage.innerHTML=d.enunciado_html||'';
+  const e=d.etapa_idx,t=d.tipo,ops=d.opcoes||[];
+  if(t==='multipla_escolha'||t==='enquete'){
+    ops.forEach(o=>{
+      const b=document.createElement('button');b.className='opt';b.type='button';
+      b.innerHTML=o.texto_html+(o.imagem_url?`<img src="${o.imagem_url}" alt="">`:'');
+      b.onclick=()=>enviar(e,{tipo:t,indices_canonicos:[o.indice_canonico]},false);
+      opcoes.appendChild(b);
+    });
+  }else if(t==='multipla_selecao'){
+    ops.forEach(o=>{
+      const l=document.createElement('label');l.className='opt';
+      l.innerHTML=`<input type="checkbox" value="${o.indice_canonico}"> ${o.texto_html}`;
+      opcoes.appendChild(l);
+    });
+    const b=document.createElement('button');b.className='btn-send';b.textContent='Enviar Seleção';
+    b.onclick=()=>{const idxs=[...opcoes.querySelectorAll('input:checked')].map(x=>+x.value);enviar(e,{tipo:t,indices_canonicos:idxs},false)};
+    opcoes.appendChild(b);
+  }else if(t==='verdadeiro_falso'){
+    [['Verdadeiro',true],['Falso',false]].forEach(([lbl,v])=>{
+      const b=document.createElement('button');b.className='opt';b.textContent=lbl;
+      b.onclick=()=>enviar(e,{tipo:t,valor:v},false);opcoes.appendChild(b);
+    });
+  }else if(t==='resposta_curta'||t==='numerica'){
+    const inp=document.createElement('input');inp.type='text';inp.placeholder=t==='numerica'?'Digite o número':'Digite sua resposta';
+    const b=document.createElement('button');b.className='btn-send';b.textContent='Enviar';
+    b.onclick=()=>enviar(e,t==='numerica'?{tipo:t,valor:inp.value}:{tipo:t,texto:inp.value},false);
+    opcoes.append(inp,b);
+  }else if(t==='ordenacao'){
+    const order=[];
+    ops.forEach(o=>{
+      const b=document.createElement('button');b.className='opt';b.innerHTML=o.texto_html;
+      b.onclick=()=>{if(!order.includes(o.indice_canonico)){order.push(o.indice_canonico);b.disabled=true;b.style.opacity='.5'}};
+      opcoes.appendChild(b);
+    });
+    const b=document.createElement('button');b.className='btn-send';b.textContent='Enviar Ordem';
+    b.onclick=()=>enviar(e,{tipo:t,ordem_indices_canonicos:order},false);opcoes.appendChild(b);
+  }
+}
 const es=new EventSource(`/api/sessao/${SID}/eventos`);
 es.addEventListener('estado_sincronizado',e=>{
   const d=JSON.parse(e.data);st.textContent=`Fase: ${d.fase} | Etapa ${d.etapa_idx+1}`;
@@ -66,13 +114,14 @@ es.addEventListener('estado_sincronizado',e=>{
   const p=d.etapas_pendentes||[];pn.textContent=p.length;
   pl.innerHTML=p.map(i=>`<li>Etapa ${i+1} disponível para recuperação</li>`).join('');
 });
-es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);tw.classList.add('hidden');st.textContent=`Slide ${d.slide_idx+1}/${d.total_slides}`;stage.innerHTML=d.html});
-es.addEventListener('questao_aberta',e=>{
-  const d=JSON.parse(e.data);st.textContent=`Questão aberta (Etapa ${d.etapa_idx+1})`;startTimer(d.tempo_restante_ms);
-  if(d.enunciado_html){stage.innerHTML=d.enunciado_html}
+es.addEventListener('grupos_atualizados',e=>{
+  const d=JSON.parse(e.data);
+  lobby.innerHTML=(d.grupos||[]).map(g=>`<button class="opt" onclick="entrarGrupo('${g.id}')">${g.nome} (${g.membros.length})</button>`).join('');
 });
-es.addEventListener('questao_encerrada',e=>{cancelAnimationFrame(raf);tw.classList.add('hidden');st.textContent='Questão encerrada'});
-es.addEventListener('sessao_encerrada',()=>{cancelAnimationFrame(raf);st.textContent='Aula encerrada'});
+es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);tw.classList.add('hidden');opcoes.innerHTML='';st.textContent=`Slide ${d.slide_idx+1}/${d.total_slides}`;stage.innerHTML=d.html});
+es.addEventListener('questao_aberta',e=>{const d=JSON.parse(e.data);st.textContent=`Questão aberta (Etapa ${d.etapa_idx+1})`;startTimer(d.tempo_restante_ms);renderQuestao(d)});
+es.addEventListener('questao_encerrada',e=>{const d=JSON.parse(e.data);cancelAnimationFrame(raf);tw.classList.add('hidden');opcoes.innerHTML='';st.textContent='Questão encerrada';if(d.explicacao_html)stage.innerHTML+=`<hr>${d.explicacao_html}`});
+es.addEventListener('sessao_encerrada',()=>{cancelAnimationFrame(raf);opcoes.innerHTML='';st.textContent='Aula encerrada'});
 </script>
 </body>
 </html>

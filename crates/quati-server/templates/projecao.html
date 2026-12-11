@@ -15,9 +15,18 @@ img,video{max-width:100%;max-height:65vh;border-radius:8px}
 <body>
 <main id="proj"><h1>{{ titulo }}</h1><p>Aguardando início da aula...</p></main>
 <script>
-const es=new EventSource('/api/sessao/{{ sessao_id }}/eventos');
-es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);document.getElementById('proj').innerHTML=d.html});
-es.addEventListener('questao_aberta',e=>{const d=JSON.parse(e.data);document.getElementById('proj').innerHTML=d.enunciado_html||`<h2>Questão Aberta (${d.tempo_segundos}s)</h2>`});
+const p=document.getElementById('proj'),es=new EventSource('/api/sessao/{{ sessao_id }}/eventos');
+es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);p.innerHTML=d.html});
+es.addEventListener('questao_aberta',e=>{
+  const d=JSON.parse(e.data);
+  const ops=(d.opcoes||[]).map((o,i)=>`<li>${o.texto_html}</li>`).join('');
+  p.innerHTML=(d.enunciado_html||`<h2>Questão Aberta (${d.tempo_segundos}s)</h2>`)+(ops?`<ol>${ops}</ol>`:'');
+});
+es.addEventListener('questao_encerrada',e=>{
+  const d=JSON.parse(e.data);
+  p.innerHTML=`<h2>Questão Encerrada</h2>`+(d.explicacao_html||'');
+});
+es.addEventListener('sessao_encerrada',()=>{p.innerHTML='<h1>Aula Encerrada</h1>'});
 </script>
 </body>
 </html>

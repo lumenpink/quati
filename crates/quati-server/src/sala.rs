@@ -5,7 +5,10 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
 use chrono::{DateTime, Utc};
-use joaju_quiz::{avaliar_resposta, RespostaSubmetida};
+use joaju_quiz::{
+    apresentar_itens_ordenacao, apresentar_opcoes, avaliar_resposta, QuestionSpec,
+    RespostaSubmetida,
+};
 use quati_core::{
     calcular_pontos, new_uuid_v7, resolve_scoring_config, transicionar_fase, FaseSala,
     ScoringOverrides, TransicaoSala,
@@ -381,15 +384,76 @@ pub async fn controle_handler(
 
             let etapa_idx = sessao.get::<i64, _>("etapa_atual_idx") as usize;
             let tempo_padrao = sessao.get::<i64, _>("tempo_segundos_padrao") as u32;
-            let tempo_segundos = {
+            let (tempo_segundos, q_payload) = {
                 let sessions = state.sessions.read().await;
-                sessions
+                match sessions
                     .get(&sessao_id)
-                    .and_then(|rt| match rt.etapas.get(etapa_idx) {
-                        Some(EtapaCarregada::Questao { questao, .. }) => questao.tempo_segundos,
-                        _ => None,
-                    })
-                    .unwrap_or(tempo_padrao)
+                    .and_then(|rt| rt.etapas.get(etapa_idx).map(|e| (rt.seed_sessao, e)))
+                {
+                    Some((
+                        seed,
+                        EtapaCarregada::Questao {
+                            questao,
+                            enunciado_html,
+                            opcoes_html,
+                            ..
+                        },
+                    )) => {
+                        let ts = questao.tempo_segundos.unwrap_or(tempo_padrao);
+                        let opcoes_json: Vec<Value> = match &questao.spec {
+                            QuestionSpec::MultiplaEscolha { alternativas }
+                            | QuestionSpec::MultiplaSelecao { alternativas }
+                            | QuestionSpec::Enquete { alternativas } => {
+                                apresentar_opcoes(alternativas, questao.embaralhar, seed)
+                                    .into_iter()
+                                    .map(|op| {
+                                        let texto_html = opcoes_html
+                                            .get(op.indice_canonico)
+                                            .cloned()
+                                            .unwrap_or_else(|| op.texto.clone());
+                                        json!({
+                                            "indice_canonico": op.indice_canonico,
+                                            "indice_apresentado": op.indice_apresentado,
+                                            "texto_html": texto_html,
+                                            "imagem_url": op.imagem
+                                        })
+                                    })
+                                    .collect()
+                            }
+                            QuestionSpec::Ordenacao { itens } => {
+                                apresentar_itens_ordenacao(itens, questao.embaralhar, seed)
+                                    .into_iter()
+                                    .map(|op| {
+                                        let texto_html = opcoes_html
+                                            .get(op.indice_canonico)
+                                            .cloned()
+                                            .unwrap_or_else(|| op.texto.clone());
+                                        json!({
+                                            "indice_canonico": op.indice_canonico,
+                                            "indice_apresentado": op.indice_apresentado,
+                                            "texto_html": texto_html,
+                                            "imagem_url": op.imagem
+                                        })
+                                    })
+                                    .collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        (
+                            ts,
+                            Some(json!({
+                                "etapa_idx": etapa_idx,
+                                "questao_id": questao.id,
+                                "tipo": questao.tipo,
+                                "enunciado_html": enunciado_html,
+                                "opcoes": opcoes_json,
+                                "tempo_segundos": ts,
+                                "tempo_restante_ms": i64::from(ts) * 1000
+                            })),
+                        )
+                    }
+                    _ => (tempo_padrao, None),
+                }
             };
             let tempo_limite_ms = i64::from(tempo_segundos) * 1000;
 
@@ -405,16 +469,14 @@ pub async fn controle_handler(
             .await
             .map_err(internal_err)?;
 
-            state.publish_sse(
-                &sessao_id,
-                "questao_aberta",
+            let payload = q_payload.unwrap_or_else(|| {
                 json!({
                     "etapa_idx": etapa_idx,
                     "tempo_segundos": tempo_segundos,
                     "tempo_restante_ms": tempo_limite_ms
-                }),
-                None,
-            );
+                })
+            });
+            state.publish_sse(&sessao_id, "questao_aberta", payload, None);
             Ok(Json(json!({ "ok": true, "fase": nova_fase.as_str() })))
         }
         ControleAcao::EncerrarQuestao => {
@@ -431,10 +493,56 @@ pub async fn controle_handler(
                 .await
                 .map_err(internal_err)?;
 
+            let etapa_idx = sessao.get::<i64, _>("etapa_atual_idx") as usize;
+            let (questao_id, gabarito, explicacao_html) = {
+                let sessions = state.sessions.read().await;
+                match sessions
+                    .get(&sessao_id)
+                    .and_then(|rt| rt.etapas.get(etapa_idx))
+                {
+                    Some(EtapaCarregada::Questao {
+                        questao,
+                        explicacao_html,
+                        ..
+                    }) => {
+                        let gab = match &questao.spec {
+                            QuestionSpec::MultiplaEscolha { alternativas }
+                            | QuestionSpec::MultiplaSelecao { alternativas } => {
+                                let idxs: Vec<usize> = alternativas
+                                    .iter()
+                                    .filter(|a| a.correta)
+                                    .map(|a| a.indice_canonico)
+                                    .collect();
+                                json!({ "indices_canonicos_corretos": idxs })
+                            }
+                            QuestionSpec::VerdadeiroFalso { correta } => {
+                                json!({ "valor": correta })
+                            }
+                            QuestionSpec::Numerica {
+                                valor, tolerancia, ..
+                            } => {
+                                json!({ "valor": valor, "tolerancia": tolerancia })
+                            }
+                            QuestionSpec::RespostaCurta { aceitas, .. } => {
+                                json!({ "aceitas": aceitas })
+                            }
+                            _ => json!({}),
+                        };
+                        (questao.id.clone(), gab, explicacao_html.clone())
+                    }
+                    _ => (String::new(), json!({}), None),
+                }
+            };
+
             state.publish_sse(
                 &sessao_id,
                 "questao_encerrada",
-                json!({ "etapa_idx": sessao.get::<i64, _>("etapa_atual_idx") }),
+                json!({
+                    "etapa_idx": etapa_idx,
+                    "questao_id": questao_id,
+                    "gabarito": gabarito,
+                    "explicacao_html": explicacao_html
+                }),
                 None,
             );
             Ok(Json(json!({ "ok": true, "fase": nova_fase.as_str() })))

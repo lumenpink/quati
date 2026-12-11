@@ -9,7 +9,7 @@
 body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;padding:1rem}
 .grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
 .card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:1rem}
-button{padding:.55rem .8rem;border-radius:8px;border:none;background:#0ea5e9;color:#0f172a;font-weight:700;cursor:pointer;margin:.25rem .25rem 0 0}
+button,a.btn{display:inline-block;padding:.55rem .8rem;border-radius:8px;border:none;background:#0ea5e9;color:#0f172a;font-weight:700;cursor:pointer;margin:.25rem .25rem 0 0;text-decoration:none;font-size:.9rem}
 button.warn{background:#f59e0b}
 textarea,input{width:100%;padding:.5rem;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;margin-top:.35rem}
 .notes{background:#172554;border-left:4px solid #38bdf8;padding:.75rem;border-radius:6px;min-height:3rem}
@@ -20,14 +20,18 @@ textarea,input{width:100%;padding:.5rem;border-radius:6px;border:1px solid #4755
 <div class="grid">
   <section class="card">
     <h2>Controle da Aula</h2>
-    <button onclick="ctrl({acao:'avancar_slide'})">Avançar Slide</button>
+    <button id="btn-avancar" onclick="ctrl({acao:'avancar_slide'})">Avançar Slide</button>
     <button onclick="ctrl({acao:'voltar_slide'})">Voltar Slide</button>
-    <button class="warn" onclick="ctrl({acao:'abrir_questao'})">Abrir Questão</button>
-    <button onclick="ctrl({acao:'encerrar_questao'})">Encerrar Questão</button>
-    <button onclick="ctrl({acao:'encerrar_sessao'})">Encerrar Aula</button>
+    <button id="btn-ir-q" onclick="ctrl({acao:'ir_etapa',etapa_idx:etapaAtual+1})">Próxima Etapa</button>
+    <button id="btn-abrir-q" class="warn" onclick="ctrl({acao:'abrir_questao'})">Abrir Questão</button>
+    <button id="btn-enc-q" onclick="ctrl({acao:'encerrar_questao'})">Encerrar Questão</button>
+    <button id="btn-enc-s" onclick="ctrl({acao:'encerrar_sessao'})">Encerrar Aula</button>
     <p id="ctrl-status">Fase: {{ fase }}</p>
     <h3>Notas Privadas (exclusivo docente)</h3>
     <div id="notas" class="notes">Aguardando slide...</div>
+    <h3>Relatórios Pós-Aula</h3>
+    <a class="btn" href="/api/sessao/{{ sessao_id }}/relatorios/notas.csv">Baixar notas.csv</a>
+    <a class="btn" href="/api/sessao/{{ sessao_id }}/relatorios/diagnostico.md">Baixar diagnostico.md</a>
   </section>
 
   <section class="card">
@@ -51,9 +55,12 @@ textarea,input{width:100%;padding:.5rem;border-radius:6px;border:1px solid #4755
 </div>
 <script>
 const SID="{{ sessao_id }}";
+let etapaAtual=0;
 async function ctrl(body){
   const r=await fetch(`/api/sessao/${SID}/controle`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const d=await r.json();document.getElementById('ctrl-status').textContent=r.ok?`OK (${d.fase||'atualizado'})`:(d.erro||'Erro');
+  const d=await r.json();
+  if(r.ok&&typeof d.etapa_idx==='number')etapaAtual=d.etapa_idx;
+  document.getElementById('ctrl-status').textContent=r.ok?`OK (${d.fase||'atualizado'})`:(d.erro||'Erro');
 }
 async function gerarPin(){
   const r=await fetch('/api/auth/pin-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario_id:document.getElementById('pin-uid').value})});
@@ -64,8 +71,14 @@ async function importarCsv(){
   const d=await r.json();document.getElementById('csv-out').textContent=r.ok?`Importados: ${d.importados}`:d.erro;
 }
 const es=new EventSource(`/api/sessao/${SID}/eventos`);
+es.addEventListener('estado_sincronizado',e=>{const d=JSON.parse(e.data);if(typeof d.etapa_idx==='number')etapaAtual=d.etapa_idx});
 es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);document.getElementById('notas').textContent=d.notas_docente||'(sem notas neste slide)'});
-es.addEventListener('grupos_atualizados',e=>{const d=JSON.parse(e.data);document.getElementById('grupos-list').innerHTML=(d.grupos||[]).map(g=>`<li><strong>${g.nome}</strong> (${g.membros.length})</li>`).join('')});
+es.addEventListener('grupos_atualizados',e=>{
+  const d=JSON.parse(e.data);
+  document.getElementById('grupos-list').innerHTML=(d.grupos||[]).map(g=>`<li><strong>${g.nome}</strong> (${g.membros.length}) `
+    +g.membros.map(m=>`<button onclick="ctrl({acao:'definir_lider',grupo_id:'${g.id}',usuario_id:'${m.usuario_id}'})">${m.lider?'★ Líder':'Tornar líder'}</button>`).join(' ')
+    +`</li>`).join('');
+});
 </script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 //! Núcleo do servidor HTTP/SSE do Quati.
 
+pub mod acervo;
 pub mod auth;
 pub mod csv_import;
 pub mod pbkdf2_auth;
@@ -10,6 +11,7 @@ pub mod state;
 pub mod sync;
 pub mod ui;
 
+use crate::acervo::criar_sessao_handler;
 use crate::auth::{
     alterar_senha_handler, login_handler, pin_reset_handler, DEFAULT_PBKDF2_ITERATIONS,
 };
@@ -53,6 +55,7 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/api/auth/senha", post(alterar_senha_handler))
         .route("/api/auth/pin-reset", post(pin_reset_handler))
         .route("/api/admin/turmas/importar-csv", post(importar_csv_handler))
+        .route("/api/sessoes", post(criar_sessao_handler))
         .route("/api/sessao/{id}/eventos", get(sessao_eventos_handler))
         .route("/api/sessao/{id}/grupo/entrar", post(entrar_grupo_handler))
         .route("/api/sessao/{id}/responder", post(responder_handler))
