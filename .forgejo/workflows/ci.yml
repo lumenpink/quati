@@ -72,8 +72,24 @@ jobs:
       - name: Build quati-server for aarch64-linux-android
         run: cargo build --release --target aarch64-linux-android -p quati-server
 
-      - name: Upload Android binary
-        uses: https://gambi.2lp.in/actions/upload-artifact@v4
-        with:
-          name: quati-server-aarch64-linux-android
-          path: target/aarch64-linux-android/release/quati-server
+      - name: Publish Android binary to Gambi Generic Packages
+        env:
+          TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GAMBI_2LP_IN_TOKEN || secrets.LUMEN_REGISTRY_TOKEN || secrets.FORGEJO_TOKEN }}
+        run: |
+          BIN_PATH="target/aarch64-linux-android/release/quati-server"
+          DEST_NAME="quati-server-aarch64-linux-android"
+          VERSION=$(head -n 1 VERSION | cut -d'+' -f1 | tr -d ' \r\n')
+          RAW_TOKEN="${TOKEN#Bearer }"
+
+          curl -s -f --http1.1 --retry 3 -X PUT \
+            -H "Authorization: token $RAW_TOKEN" \
+            -T "$BIN_PATH" \
+            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/${VERSION}/${DEST_NAME}"
+
+          curl -s -X DELETE -H "Authorization: token $RAW_TOKEN" \
+            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/latest/${DEST_NAME}" 2>/dev/null || true
+
+          curl -s -f --http1.1 --retry 3 -X PUT \
+            -H "Authorization: token $RAW_TOKEN" \
+            -T "$BIN_PATH" \
+            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/latest/${DEST_NAME}"
