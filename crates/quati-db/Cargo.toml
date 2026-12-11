@@ -8,7 +8,7 @@ authors.workspace = true
 description = "Persistência SQLite WAL, migrações e sync_outbox do Quati"
 
 [dependencies]
-quati-core.workspace = true
 sqlx.workspace = true
-sha2.workspace = true
+
+[dev-dependencies]
 tokio.workspace = true
