@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quati — {{ titulo }}</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;padding:.75rem}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:.5rem;margin-bottom:.75rem;font-size:.9rem}
+.tabs{display:flex;gap:.5rem;margin-bottom:.75rem}
+.tabs button{flex:1;padding:.5rem;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc;cursor:pointer}
+.tabs button.on{background:#0ea5e9;color:#0f172a;font-weight:700}
+.card{background:#1e293b;padding:1rem;border-radius:10px;border:1px solid #334155;margin-bottom:.75rem}
+.bar{height:8px;background:#334155;border-radius:4px;overflow:hidden;margin:.5rem 0}
+.bar>div{height:100%;background:#10b981;width:100%;transition:width .1s linear}
+.opt{display:block;width:100%;text-align:left;padding:.7rem;margin:.4rem 0;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;cursor:pointer;font-size:1rem}
+.opt:hover{border-color:#0ea5e9}
+img,video{max-width:100%;border-radius:8px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <strong>{{ titulo }}</strong>
+  <span>{{ estudante_nome }} <span id="grp-badge"></span></span>
+</header>
+<nav class="tabs">
+  <button id="t-live" class="on" type="button">Ao Vivo</button>
+  <button id="t-pend" type="button">Pendências (<span id="pend-n">0</span>)</button>
+</nav>
+<section id="v-live" class="card">
+  <p id="status">Conectando à sala...</p>
+  <div id="timer-wrap" class="hidden"><div class="bar"><div id="timer-fill"></div></div><small id="timer-txt"></small></div>
+  <div id="stage"></div>
+  <div id="lobby"></div>
+</section>
+<section id="v-pend" class="card hidden">
+  <h2>Questões Pendentes</h2>
+  <ul id="pend-list"></ul>
+</section>
+<script>
+const SID="{{ sessao_id }}",stage=document.getElementById('stage'),st=document.getElementById('status'),
+tw=document.getElementById('timer-wrap'),tf=document.getElementById('timer-fill'),tt=document.getElementById('timer-txt'),
+pl=document.getElementById('pend-list'),pn=document.getElementById('pend-n'),gb=document.getElementById('grp-badge');
+let raf=0;
+document.getElementById('t-live').onclick=()=>{document.getElementById('v-live').classList.remove('hidden');document.getElementById('v-pend').classList.add('hidden')};
+document.getElementById('t-pend').onclick=()=>{document.getElementById('v-pend').classList.remove('hidden');document.getElementById('v-live').classList.add('hidden')};
+function startTimer(ms){
+  cancelAnimationFrame(raf);if(!ms||ms<=0){tw.classList.add('hidden');return}
+  tw.classList.remove('hidden');const t0=performance.now();
+  function tick(now){
+    const rem=Math.max(0,ms-(now-t0));tf.style.width=(rem/ms*100)+'%';tt.textContent=Math.ceil(rem/1000)+'s';
+    if(rem>0)raf=requestAnimationFrame(tick);
+  }
+  raf=requestAnimationFrame(tick);
+}
+async function enviar(etapa,payload,tardia){
+  const r=await fetch(`/api/sessao/${SID}/responder`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({etapa_idx:etapa,tardia,resposta:payload})});
+  const d=await r.json();st.textContent=r.ok?`Resposta registrada (+${d.pontos_obtidos} pts)`:(d.erro||'Erro ao enviar');
+}
+const es=new EventSource(`/api/sessao/${SID}/eventos`);
+es.addEventListener('estado_sincronizado',e=>{
+  const d=JSON.parse(e.data);st.textContent=`Fase: ${d.fase} | Etapa ${d.etapa_idx+1}`;
+  if(d.meu_grupo)gb.textContent=`(${d.meu_grupo.nome}${d.meu_grupo.lider?' ★':''})`;
+  const p=d.etapas_pendentes||[];pn.textContent=p.length;
+  pl.innerHTML=p.map(i=>`<li>Etapa ${i+1} disponível para recuperação</li>`).join('');
+});
+es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);tw.classList.add('hidden');st.textContent=`Slide ${d.slide_idx+1}/${d.total_slides}`;stage.innerHTML=d.html});
+es.addEventListener('questao_aberta',e=>{
+  const d=JSON.parse(e.data);st.textContent=`Questão aberta (Etapa ${d.etapa_idx+1})`;startTimer(d.tempo_restante_ms);
+  if(d.enunciado_html){stage.innerHTML=d.enunciado_html}
+});
+es.addEventListener('questao_encerrada',e=>{cancelAnimationFrame(raf);tw.classList.add('hidden');st.textContent='Questão encerrada'});
+es.addEventListener('sessao_encerrada',()=>{cancelAnimationFrame(raf);st.textContent='Aula encerrada'});
+</script>
+</body>
+</html>

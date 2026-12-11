@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quati — Acesso à Sala</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;display:grid;place-items:center;min-height:100vh;padding:1rem}
+main{width:100%;max-width:400px;background:#1e293b;padding:1.5rem;border-radius:12px;border:1px solid #334155}
+h1{margin:0 0 1rem;font-size:1.35rem}
+label{display:block;font-size:.9rem;margin:.75rem 0 .25rem;color:#cbd5e1}
+input,button{width:100%;padding:.65rem .75rem;border-radius:8px;border:1px solid #475569;font-size:1rem}
+input{background:#0f172a;color:#f8fafc}
+input:user-invalid{border-color:#f43f5e}
+button{margin-top:1rem;background:#0ea5e9;color:#0f172a;font-weight:700;border:none;cursor:pointer}
+button.sec{background:#334155;color:#f8fafc;margin-top:.5rem}
+.msg{margin-top:.75rem;font-size:.9rem;min-height:1.2em;color:#fbbf24}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Quati — Entrar na Aula</h1>
+  <form id="f-login">
+    <label for="u">Usuário</label>
+    <input id="u" name="username" required autocomplete="username">
+    <label for="p">Senha</label>
+    <input id="p" name="senha" type="password" required autocomplete="current-password">
+    <button type="submit">Entrar</button>
+    <button type="button" class="sec" id="btn-toggle-pin">Definir senha / Tenho PIN</button>
+  </form>
+
+  <form id="f-senha" class="hidden">
+    <label for="su">Usuário</label>
+    <input id="su" name="username" required>
+    <label for="sp">Senha atual ou PIN de 4 dígitos</label>
+    <input id="sp" name="atual" required>
+    <label for="sn">Nova senha (mín. 6 caracteres)</label>
+    <input id="sn" name="nova" type="password" minlength="6" required autocomplete="new-password">
+    <button type="submit">Salvar nova senha</button>
+    <button type="button" class="sec" id="btn-voltar">Voltar ao login</button>
+  </form>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</main>
+<script>
+const fl=document.getElementById('f-login'),fs=document.getElementById('f-senha'),msg=document.getElementById('msg');
+document.getElementById('btn-toggle-pin').onclick=()=>{fl.classList.add('hidden');fs.classList.remove('hidden');msg.textContent=''};
+document.getElementById('btn-voltar').onclick=()=>{fs.classList.add('hidden');fl.classList.remove('hidden');msg.textContent=''};
+fl.onsubmit=async e=>{
+  e.preventDefault();msg.textContent='Entrando...';
+  const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fl.u.value,senha:fl.p.value})});
+  const d=await r.json();
+  if(!r.ok){msg.textContent=d.erro||'Erro no login';return}
+  if(d.deve_trocar_senha){fs.su.value=fl.u.value;fs.sp.value=fl.p.value;fl.classList.add('hidden');fs.classList.remove('hidden');msg.textContent='Primeiro acesso: defina sua senha pessoal.';return}
+  msg.textContent='Autenticado! Redirecionando...';
+  location.href=new URLSearchParams(location.search).get('next')||'/';
+};
+fs.onsubmit=async e=>{
+  e.preventDefault();msg.textContent='Atualizando senha...';
+  const r=await fetch('/api/auth/senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:fs.su.value,senha_atual_ou_pin:fs.sp.value,nova_senha:fs.sn.value})});
+  const d=await r.json();
+  if(!r.ok){msg.textContent=d.erro||'Falha ao atualizar';return}
+  msg.textContent='Senha salva! Redirecionando...';
+  location.href=new URLSearchParams(location.search).get('next')||'/';
+};
+</script>
+</body>
+</html>

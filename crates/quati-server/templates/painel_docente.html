@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quati Docente — {{ titulo }}</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;padding:1rem}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:1rem}
+button{padding:.55rem .8rem;border-radius:8px;border:none;background:#0ea5e9;color:#0f172a;font-weight:700;cursor:pointer;margin:.25rem .25rem 0 0}
+button.warn{background:#f59e0b}
+textarea,input{width:100%;padding:.5rem;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;margin-top:.35rem}
+.notes{background:#172554;border-left:4px solid #38bdf8;padding:.75rem;border-radius:6px;min-height:3rem}
+</style>
+</head>
+<body>
+<h1>Painel Docente — {{ titulo }} (Turma {{ turma_nome }})</h1>
+<div class="grid">
+  <section class="card">
+    <h2>Controle da Aula</h2>
+    <button onclick="ctrl({acao:'avancar_slide'})">Avançar Slide</button>
+    <button onclick="ctrl({acao:'voltar_slide'})">Voltar Slide</button>
+    <button class="warn" onclick="ctrl({acao:'abrir_questao'})">Abrir Questão</button>
+    <button onclick="ctrl({acao:'encerrar_questao'})">Encerrar Questão</button>
+    <button onclick="ctrl({acao:'encerrar_sessao'})">Encerrar Aula</button>
+    <p id="ctrl-status">Fase: {{ fase }}</p>
+    <h3>Notas Privadas (exclusivo docente)</h3>
+    <div id="notas" class="notes">Aguardando slide...</div>
+  </section>
+
+  <section class="card">
+    <h2>Grupos da Turma</h2>
+    <button onclick="ctrl({acao:'sortear_grupos'})">Sortear Grupos</button>
+    <button onclick="ctrl({acao:'travar_grupos',travado:true})">Travar</button>
+    <button onclick="ctrl({acao:'travar_grupos',travado:false})">Destravar</button>
+    <ul id="grupos-list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>PIN Reset (1 clique)</h2>
+    <input id="pin-uid" placeholder="usuario_id do estudante">
+    <button onclick="gerarPin()">Gerar PIN 4 dígitos</button>
+    <p id="pin-out"></p>
+    <h2>Importar Alunos CSV</h2>
+    <textarea id="csv-in" rows="4" placeholder="username;nome_exibicao;senha_inicial;turma"></textarea>
+    <button onclick="importarCsv()">Importar CSV</button>
+    <p id="csv-out"></p>
+  </section>
+</div>
+<script>
+const SID="{{ sessao_id }}";
+async function ctrl(body){
+  const r=await fetch(`/api/sessao/${SID}/controle`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();document.getElementById('ctrl-status').textContent=r.ok?`OK (${d.fase||'atualizado'})`:(d.erro||'Erro');
+}
+async function gerarPin(){
+  const r=await fetch('/api/auth/pin-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario_id:document.getElementById('pin-uid').value})});
+  const d=await r.json();document.getElementById('pin-out').textContent=r.ok?`PIN: ${d.pin} (${d.tentativas_restantes} tentativas)`:d.erro;
+}
+async function importarCsv(){
+  const r=await fetch('/api/admin/turmas/importar-csv',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:document.getElementById('csv-in').value})});
+  const d=await r.json();document.getElementById('csv-out').textContent=r.ok?`Importados: ${d.importados}`:d.erro;
+}
+const es=new EventSource(`/api/sessao/${SID}/eventos`);
+es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);document.getElementById('notas').textContent=d.notas_docente||'(sem notas neste slide)'});
+es.addEventListener('grupos_atualizados',e=>{const d=JSON.parse(e.data);document.getElementById('grupos-list').innerHTML=(d.grupos||[]).map(g=>`<li><strong>${g.nome}</strong> (${g.membros.length})</li>`).join('')});
+</script>
+</body>
+</html>

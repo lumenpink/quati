@@ -1,23 +1,31 @@
 //! Núcleo do servidor HTTP/SSE do Quati.
 
 pub mod auth;
+pub mod csv_import;
 pub mod pbkdf2_auth;
 pub mod sala;
 pub mod sse;
 pub mod state;
+pub mod ui;
 
 use crate::auth::{
     alterar_senha_handler, login_handler, pin_reset_handler, DEFAULT_PBKDF2_ITERATIONS,
 };
+use crate::csv_import::importar_csv_handler;
 use crate::sala::{controle_handler, entrar_grupo_handler, responder_handler};
 use crate::sse::sessao_eventos_handler;
 use crate::state::AppState;
+use crate::ui::{
+    login_page_handler, painel_docente_page_handler, projecao_page_handler,
+    sala_estudante_page_handler,
+};
 use axum::extract::State;
 use axum::response::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
+use tower_http::services::ServeDir;
 
 /// Builds the Axum router with default production state (`100_000` PBKDF2 iterations).
 pub fn app_router(pool: SqlitePool) -> Router {
@@ -26,15 +34,24 @@ pub fn app_router(pool: SqlitePool) -> Router {
 
 /// Builds the Axum router using an explicit `AppState` (useful for tests and runtime injection).
 pub fn app_router_with_state(state: AppState) -> Router {
+    let acervo_service = ServeDir::new(&state.acervo_dir);
+
     Router::new()
         .route("/health", get(health_handler))
+        .route("/", get(login_page_handler))
+        .route("/login", get(login_page_handler))
+        .route("/sala/{id}", get(sala_estudante_page_handler))
+        .route("/docente/{id}", get(painel_docente_page_handler))
+        .route("/projecao/{id}", get(projecao_page_handler))
         .route("/api/auth/login", post(login_handler))
         .route("/api/auth/senha", post(alterar_senha_handler))
         .route("/api/auth/pin-reset", post(pin_reset_handler))
+        .route("/api/admin/turmas/importar-csv", post(importar_csv_handler))
         .route("/api/sessao/{id}/eventos", get(sessao_eventos_handler))
         .route("/api/sessao/{id}/grupo/entrar", post(entrar_grupo_handler))
         .route("/api/sessao/{id}/responder", post(responder_handler))
         .route("/api/sessao/{id}/controle", post(controle_handler))
+        .nest_service("/acervo", acervo_service)
         .with_state(state)
 }
 

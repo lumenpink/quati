@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
@@ -49,10 +50,18 @@ pub struct AppState {
     pub next_event_id: Arc<AtomicU64>,
     pub sessions: Arc<RwLock<HashMap<String, ActiveSessionRuntime>>>,
     pub pbkdf2_iterations: u32,
+    pub acervo_dir: PathBuf,
 }
 
 impl AppState {
     pub fn new(pool: SqlitePool, pbkdf2_iterations: u32) -> Self {
+        let default_acervo = std::env::var("QUATI_ACERVO_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("acervo"));
+        Self::with_acervo(pool, pbkdf2_iterations, default_acervo)
+    }
+
+    pub fn with_acervo(pool: SqlitePool, pbkdf2_iterations: u32, acervo_dir: PathBuf) -> Self {
         let (sse_tx, _) = broadcast::channel(256);
         Self {
             pool,
@@ -60,6 +69,7 @@ impl AppState {
             next_event_id: Arc::new(AtomicU64::new(1)),
             sessions: Arc::new(RwLock::new(HashMap::new())),
             pbkdf2_iterations,
+            acervo_dir,
         }
     }
 
