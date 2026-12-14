@@ -2,6 +2,22 @@
 
 Sistema offline-first de slides e quizzes em tempo real para sala de aula
 
+## Precache de mídia (#17, #19)
+
+Para a turma não disputar o ar na hora da pergunta, a mídia da sessão é
+distribuída antes, em segundo plano: o servidor publica um manifesto com
+sha-256 de cada asset (e de cada segmento, em assets grandes), o cliente do
+estudante baixa com jitter e limite de taxa por cliente, confere os hashes e
+guarda em Cache Storage; na exibição, o vídeo toca do cache local. O painel
+docente acompanha a prontidão da turma (prontos/total) e clientes atrasados
+recebem a versão leve da pergunta. Ajustes por ambiente:
+
+- `QUATI_PRECACHE_TAXA_KBPS` — taxa máxima por cliente (padrão 512 KiB/s)
+- `QUATI_PRECACHE_JITTER_MS` — jitter máximo de início por cliente (padrão 4000 ms)
+- `QUATI_PRECACHE_LIMIAR` — portão de prontidão da turma, em % (padrão 90)
+- `QUATI_PRECACHE_SEGMENTO_BYTES` — tamanho do segmento (padrão 512 KiB)
+- `QUATI_PRECACHE_SEGMENTAR_ACIMA_BYTES` — segmentar assets acima de (padrão 1 MiB)
+
 ## Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** e o perfil **[Lilya](https://lilya.2lp.in)** (`2.3.0`).
