@@ -4,10 +4,11 @@ members = [
     "crates/quati-core",
     "crates/quati-db",
     "crates/quati-server",
+    "crates/quati-ui",
 ]
 
 [workspace.package]
-version = "0.1.0-dev.11+20261211.5a6450d"
+version = "0.1.0-dev.12+20261214.fd7c7a8"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://gambi.2lp.in/lumen/quati"
@@ -28,6 +29,7 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
 axum = { version = "0.8", features = ["multipart"] }
 tower-http = { version = "0.6", features = ["fs", "trace"] }
 askama = "0.12"
+dioxus = { version = "0.7", default-features = false, features = ["macro", "html", "signals", "hooks"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 pbkdf2 = { version = "0.12", features = ["simple", "std"] }
 sha2 = "0.10"

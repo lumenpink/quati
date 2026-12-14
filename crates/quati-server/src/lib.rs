@@ -26,7 +26,8 @@ use crate::sala::{controle_handler, entrar_grupo_handler, responder_handler};
 use crate::sse::sessao_eventos_handler;
 use crate::state::AppState;
 use crate::sync::{
-    sync_acervo_file_handler, sync_assets_diff_handler, sync_catalogo_handler, sync_sessoes_handler,
+    sync_acervo_file_handler, sync_assets_diff_handler, sync_catalogo_handler, sync_lww_handler,
+    sync_sessoes_handler,
 };
 use crate::ui::{
     login_page_handler, painel_docente_page_handler, projecao_page_handler,
@@ -87,6 +88,7 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/api/sync/assets/diff", post(sync_assets_diff_handler))
         .route("/api/sync/acervo/{*path}", get(sync_acervo_file_handler))
         .route("/api/sync/sessoes", post(sync_sessoes_handler))
+        .route("/api/sync/lww", post(sync_lww_handler))
         .nest_service("/acervo", acervo_service)
         .with_state(state)
 }

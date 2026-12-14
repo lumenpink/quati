@@ -1,0 +1,19 @@
+[package]
+name = "quati-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Cliente opcional Dioxus (M5) consumindo contratos de domínio de quati-core"
+
+[features]
+default = []
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]
+web = ["dioxus/web"]
+
+[dependencies]
+quati-core.workspace = true
+dioxus.workspace = true
+serde.workspace = true

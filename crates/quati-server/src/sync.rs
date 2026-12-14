@@ -84,6 +84,53 @@ pub struct SyncSessoesRequest {
     pub sessoes: Vec<SessaoPushPayload>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct LwwUsuario {
+    pub id: String,
+    pub username: String,
+    pub nome_exibicao: String,
+    pub password_hash: String,
+    pub deve_trocar_senha: bool,
+    pub password_updated_at: String,
+    pub papel: String,
+    pub ativo: bool,
+    pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LwwTurma {
+    pub id: String,
+    pub nome: String,
+    pub ano_letivo: i64,
+    pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LwwTurmaMembro {
+    pub turma_id: String,
+    pub usuario_id: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncLwwRequest {
+    pub origin_node: String,
+    #[serde(default)]
+    pub since: Option<String>,
+    #[serde(default)]
+    pub usuarios: Vec<LwwUsuario>,
+    #[serde(default)]
+    pub turmas: Vec<LwwTurma>,
+    #[serde(default)]
+    pub turma_membros: Vec<LwwTurmaMembro>,
+}
+
 /// `GET /api/sync/catalogo?since=<timestamp>`
 pub async fn sync_catalogo_handler(
     _auth: SyncNodeAuth,
@@ -297,6 +344,149 @@ pub async fn enfileirar_sessao_outbox(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// `POST /api/sync/lww` — Bidirectional Last-Write-Wins multi-node catalog reconciliation.
+pub async fn sync_lww_handler(
+    _auth: SyncNodeAuth,
+    State(state): State<AppState>,
+    Json(req): Json<SyncLwwRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let mut aplicados_usuarios = 0usize;
+    let mut aplicados_turmas = 0usize;
+    let mut aplicados_membros = 0usize;
+    let mut ignorados_lww = 0usize;
+
+    for u in &req.usuarios {
+        let res = sqlx::query(
+            r#"
+            INSERT INTO usuarios (
+                id, username, nome_exibicao, password_hash, deve_trocar_senha,
+                password_updated_at, papel, ativo, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                username = excluded.username,
+                nome_exibicao = excluded.nome_exibicao,
+                password_hash = CASE
+                    WHEN excluded.password_updated_at > usuarios.password_updated_at
+                    THEN excluded.password_hash
+                    ELSE usuarios.password_hash
+                END,
+                password_updated_at = CASE
+                    WHEN excluded.password_updated_at > usuarios.password_updated_at
+                    THEN excluded.password_updated_at
+                    ELSE usuarios.password_updated_at
+                END,
+                deve_trocar_senha = excluded.deve_trocar_senha,
+                papel = excluded.papel,
+                ativo = excluded.ativo,
+                updated_at = excluded.updated_at,
+                deleted_at = excluded.deleted_at
+            WHERE usuarios.updated_at < excluded.updated_at
+            "#,
+        )
+        .bind(&u.id)
+        .bind(&u.username)
+        .bind(&u.nome_exibicao)
+        .bind(&u.password_hash)
+        .bind(i64::from(u.deve_trocar_senha))
+        .bind(&u.password_updated_at)
+        .bind(&u.papel)
+        .bind(i64::from(u.ativo))
+        .bind(&u.updated_at)
+        .bind(&u.deleted_at)
+        .execute(&state.pool)
+        .await
+        .map_err(internal_err)?;
+
+        if res.rows_affected() > 0 {
+            aplicados_usuarios += 1;
+        } else {
+            ignorados_lww += 1;
+        }
+    }
+
+    for t in &req.turmas {
+        let res = sqlx::query(
+            r#"
+            INSERT INTO turmas (id, nome, ano_letivo, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                nome = excluded.nome,
+                ano_letivo = excluded.ano_letivo,
+                updated_at = excluded.updated_at,
+                deleted_at = excluded.deleted_at
+            WHERE turmas.updated_at < excluded.updated_at
+            "#,
+        )
+        .bind(&t.id)
+        .bind(&t.nome)
+        .bind(t.ano_letivo)
+        .bind(&t.updated_at)
+        .bind(&t.deleted_at)
+        .execute(&state.pool)
+        .await
+        .map_err(internal_err)?;
+
+        if res.rows_affected() > 0 {
+            aplicados_turmas += 1;
+        } else {
+            ignorados_lww += 1;
+        }
+    }
+
+    for m in &req.turma_membros {
+        let res = sqlx::query(
+            r#"
+            INSERT INTO turma_membros (turma_id, usuario_id, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(turma_id, usuario_id) DO UPDATE SET
+                updated_at = excluded.updated_at,
+                deleted_at = excluded.deleted_at
+            WHERE turma_membros.updated_at < excluded.updated_at
+            "#,
+        )
+        .bind(&m.turma_id)
+        .bind(&m.usuario_id)
+        .bind(&m.updated_at)
+        .bind(&m.deleted_at)
+        .execute(&state.pool)
+        .await
+        .map_err(internal_err)?;
+
+        if res.rows_affected() > 0 {
+            aplicados_membros += 1;
+        } else {
+            ignorados_lww += 1;
+        }
+    }
+
+    let since = req.since.as_deref().unwrap_or("");
+    let delta_turmas = sqlx::query(
+        "SELECT id, nome, ano_letivo, updated_at, deleted_at FROM turmas WHERE updated_at > ?",
+    )
+    .bind(since)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(internal_err)?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "origin_node": req.origin_node,
+        "aplicados": {
+            "usuarios": aplicados_usuarios,
+            "turmas": aplicados_turmas,
+            "turma_membros": aplicados_membros
+        },
+        "ignorados_por_lww": ignorados_lww,
+        "delta_turmas": delta_turmas.into_iter().map(|r| json!({
+            "id": r.get::<String, _>("id"),
+            "nome": r.get::<String, _>("nome"),
+            "ano_letivo": r.get::<i64, _>("ano_letivo"),
+            "updated_at": r.get::<String, _>("updated_at"),
+            "deleted_at": r.get::<Option<String>, _>("deleted_at"),
+        })).collect::<Vec<_>>()
+    })))
 }
 
 fn scan_acervo_hashes(root: &StdPath) -> Result<Vec<ArquivoManifesto>, std::io::Error> {
