@@ -18,6 +18,16 @@ recebem a versão leve da pergunta. Ajustes por ambiente:
 - `QUATI_PRECACHE_SEGMENTO_BYTES` — tamanho do segmento (padrão 512 KiB)
 - `QUATI_PRECACHE_SEGMENTAR_ACIMA_BYTES` — segmentar assets acima de (padrão 1 MiB)
 
+## Publicação do binário Android (#20)
+
+A CI publica o `quati-server` (aarch64-linux-android) no registro de
+pacotes genéricos da Gambi a cada push na main, sob a versão do arquivo
+`VERSION` (calculada pelo cccp, sem o metadado `+...`). O passo de
+publicação é idempotente: ele remove o arquivo versionado antes do PUT
+— o Forgejo rejeita PUT sobre arquivo existente, e republicar a mesma
+versão não pode quebrar a esteira (regressão do run 14, coberta por
+`crates/quati-server/tests/m4_publish_idempotency_tests.rs`).
+
 ## Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** e o perfil **[Lilya](https://lilya.2lp.in)** (`2.3.0`).
