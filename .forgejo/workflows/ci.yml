@@ -73,6 +73,7 @@ jobs:
         run: cargo build --release --target aarch64-linux-android -p quati-server
 
       - name: Publish Android binary to Gambi Generic Packages
+        if: github.event_name != 'pull_request'
         env:
           TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.GAMBI_2LP_IN_TOKEN || secrets.LUMEN_REGISTRY_TOKEN || secrets.FORGEJO_TOKEN }}
         run: |
