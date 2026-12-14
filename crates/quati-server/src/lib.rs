@@ -3,6 +3,7 @@
 pub mod acervo;
 pub mod auth;
 pub mod csv_import;
+pub mod editor;
 pub mod pbkdf2_auth;
 pub mod reports;
 pub mod sala;
@@ -16,6 +17,10 @@ use crate::auth::{
     alterar_senha_handler, login_handler, pin_reset_handler, DEFAULT_PBKDF2_ITERATIONS,
 };
 use crate::csv_import::importar_csv_handler;
+use crate::editor::{
+    editor_page_handler, ler_arquivo_handler, listar_roteiros_handler, salvar_arquivo_handler,
+    upload_midia_handler,
+};
 use crate::reports::{diagnostico_questoes_md_handler, relatorio_notas_csv_handler};
 use crate::sala::{controle_handler, entrar_grupo_handler, responder_handler};
 use crate::sse::sessao_eventos_handler;
@@ -51,6 +56,16 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/sala/{id}", get(sala_estudante_page_handler))
         .route("/docente/{id}", get(painel_docente_page_handler))
         .route("/projecao/{id}", get(projecao_page_handler))
+        .route("/editor", get(editor_page_handler))
+        .route("/api/editor/roteiros", get(listar_roteiros_handler))
+        .route(
+            "/api/editor/acervo/{slug}/arquivo",
+            get(ler_arquivo_handler).put(salvar_arquivo_handler),
+        )
+        .route(
+            "/api/editor/acervo/{slug}/upload",
+            post(upload_midia_handler),
+        )
         .route("/api/auth/login", post(login_handler))
         .route("/api/auth/senha", post(alterar_senha_handler))
         .route("/api/auth/pin-reset", post(pin_reset_handler))

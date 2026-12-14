@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0-dev.10+20261211.60ab9b9"
+version = "0.1.0-dev.11+20261211.5a6450d"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://gambi.2lp.in/lumen/quati"
@@ -25,9 +25,10 @@ uuid = { version = "1", features = ["v7", "serde"] }
 tokio = { version = "1", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 tower-http = { version = "0.6", features = ["fs", "trace"] }
 askama = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 pbkdf2 = { version = "0.12", features = ["simple", "std"] }
 sha2 = "0.10"
 hex = "0.4"

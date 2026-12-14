@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quati — Editor de Acervo</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;padding:1rem}
+.grid{display:grid;gap:1rem;grid-template-columns:280px 1fr}
+.card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:1rem}
+input,select,textarea{width:100%;padding:.55rem;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;margin:.35rem 0}
+textarea{font-family:ui-monospace,monospace;min-height:340px}
+button{padding:.55rem .9rem;border-radius:8px;border:none;background:#0ea5e9;color:#0f172a;font-weight:700;cursor:pointer;margin-top:.4rem}
+.msg{margin-top:.5rem;color:#fbbf24;min-height:1.2em}
+</style>
+</head>
+<body>
+<h1>Quati — Editor Web (TOML / Pandoc Markdown)</h1>
+<div class="grid">
+  <aside class="card">
+    <label for="slug">Roteiro (slug)</label>
+    <input id="slug" value="cinematica" placeholder="ex: cinematica">
+    <label for="fpath">Arquivo</label>
+    <input id="fpath" value="roteiro.toml" placeholder="roteiro.toml ou questoes/q01.md">
+    <button type="button" onclick="carregar()">Carregar</button>
+    <hr>
+    <h2>Upload de Mídia (WebP)</h2>
+    <select id="modo"><option value="slide">Slide / Enunciado (1280px)</option><option value="alternativa">Alternativa (640px)</option></select>
+    <input id="file-in" type="file" accept="image/*,video/mp4,video/webm">
+    <button type="button" onclick="enviarMidia()">Enviar e Converter</button>
+    <p id="up-msg" class="msg"></p>
+  </aside>
+  <main class="card">
+    <label for="ed">Conteúdo</label>
+    <textarea id="ed"></textarea>
+    <button type="button" onclick="salvar()">Validar e Salvar</button>
+    <p id="ed-msg" class="msg" aria-live="polite"></p>
+  </main>
+</div>
+<script>
+const slug=document.getElementById('slug'),fp=document.getElementById('fpath'),ed=document.getElementById('ed'),msg=document.getElementById('ed-msg');
+async function carregar(){
+  const r=await fetch(`/api/editor/acervo/${encodeURIComponent(slug.value)}/arquivo?path=${encodeURIComponent(fp.value)}`);
+  const d=await r.json();if(r.ok){ed.value=d.conteudo;msg.textContent='Carregado.'}else{msg.textContent=d.erro||'Erro'}
+}
+async function salvar(){
+  const r=await fetch(`/api/editor/acervo/${encodeURIComponent(slug.value)}/arquivo`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:fp.value,conteudo:ed.value})});
+  const d=await r.json();msg.textContent=r.ok?`Salvo: ${d.path}`:(d.erro||'Erro de validação');
+}
+async function enviarMidia(){
+  const f=document.getElementById('file-in').files[0];if(!f)return;
+  const fd=new FormData();fd.append('modo',document.getElementById('modo').value);fd.append('arquivo',f);
+  const r=await fetch(`/api/editor/acervo/${encodeURIComponent(slug.value)}/upload`,{method:'POST',body:fd});
+  const d=await r.json();document.getElementById('up-msg').textContent=r.ok?`Pronto: ![alt](${d.arquivo})`:(d.erro||'Erro');
+}
+</script>
+</body>
+</html>
