@@ -82,6 +82,9 @@ jobs:
           VERSION=$(head -n 1 VERSION | cut -d'+' -f1 | tr -d ' \r\n')
           RAW_TOKEN="${TOKEN#Bearer }"
 
+          curl -s -X DELETE -H "Authorization: token $RAW_TOKEN" \
+            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/${VERSION}/${DEST_NAME}" 2>/dev/null || true
+
           curl -s -f --http1.1 --retry 3 -X PUT \
             -H "Authorization: token $RAW_TOKEN" \
             -T "$BIN_PATH" \
