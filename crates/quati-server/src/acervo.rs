@@ -1,4 +1,5 @@
 use crate::auth::DocenteUser;
+use crate::precache::SessaoPrecache;
 use crate::state::{ActiveSessionRuntime, AppState, EtapaCarregada};
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -28,6 +29,9 @@ pub struct CriarSessaoRequest {
     pub dinamica_grupo: String,
     #[serde(default = "default_max_por_grupo")]
     pub max_por_grupo: i64,
+    /// Limiar de prontidão do precache (#17), em %; ausente usa o padrão do servidor.
+    #[serde(default)]
+    pub precache_limiar_percent: Option<u8>,
 }
 
 fn default_modo_participacao() -> String {
@@ -214,6 +218,14 @@ pub async fn criar_sessao_handler(
     {
         let mut sessions = state.sessions.write().await;
         sessions.insert(sessao_id.clone(), runtime);
+    }
+
+    {
+        let limiar = req
+            .precache_limiar_percent
+            .unwrap_or(state.precache_config.limiar_padrao_percent);
+        let mut precache = state.precache.write().await;
+        precache.insert(sessao_id.clone(), SessaoPrecache::new(limiar));
     }
 
     Ok(Json(json!({

@@ -5,6 +5,7 @@ pub mod auth;
 pub mod csv_import;
 pub mod editor;
 pub mod pbkdf2_auth;
+pub mod precache;
 pub mod reports;
 pub mod sala;
 pub mod sse;
@@ -20,6 +21,9 @@ use crate::csv_import::importar_csv_handler;
 use crate::editor::{
     editor_page_handler, ler_arquivo_handler, listar_roteiros_handler, salvar_arquivo_handler,
     upload_midia_handler,
+};
+use crate::precache::{
+    acervo_file_handler, manifesto_handler, progresso_handler, prontidao_handler,
 };
 use crate::reports::{diagnostico_questoes_md_handler, relatorio_notas_csv_handler};
 use crate::sala::{controle_handler, entrar_grupo_handler, responder_handler};
@@ -39,7 +43,6 @@ use axum::routing::{get, post};
 use axum::Router;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
-use tower_http::services::ServeDir;
 
 /// Builds the Axum router with default production state (`100_000` PBKDF2 iterations).
 pub fn app_router(pool: SqlitePool) -> Router {
@@ -48,8 +51,6 @@ pub fn app_router(pool: SqlitePool) -> Router {
 
 /// Builds the Axum router using an explicit `AppState` (useful for tests and runtime injection).
 pub fn app_router_with_state(state: AppState) -> Router {
-    let acervo_service = ServeDir::new(&state.acervo_dir);
-
     Router::new()
         .route("/health", get(health_handler))
         .route("/", get(login_page_handler))
@@ -77,6 +78,18 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/api/sessao/{id}/responder", post(responder_handler))
         .route("/api/sessao/{id}/controle", post(controle_handler))
         .route(
+            "/api/sessao/{id}/precache/manifesto",
+            get(manifesto_handler),
+        )
+        .route(
+            "/api/sessao/{id}/precache/progresso",
+            post(progresso_handler),
+        )
+        .route(
+            "/api/sessao/{id}/precache/prontidao",
+            get(prontidao_handler),
+        )
+        .route(
             "/api/sessao/{id}/relatorios/notas.csv",
             get(relatorio_notas_csv_handler),
         )
@@ -89,7 +102,7 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/api/sync/acervo/{*path}", get(sync_acervo_file_handler))
         .route("/api/sync/sessoes", post(sync_sessoes_handler))
         .route("/api/sync/lww", post(sync_lww_handler))
-        .nest_service("/acervo", acervo_service)
+        .route("/acervo/{*path}", get(acervo_file_handler))
         .with_state(state)
 }
 

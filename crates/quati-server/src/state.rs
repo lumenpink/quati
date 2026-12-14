@@ -1,3 +1,4 @@
+use crate::precache::{PrecacheConfig, SessaoPrecache};
 use joaju_quiz::{Question, Roteiro};
 use joaju_slides::RenderedSlideHtml;
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::sync::{broadcast, RwLock};
+use tokio::sync::{broadcast, Mutex, RwLock};
+use tokio::time::Instant;
 
 /// Loaded stage in memory for an active classroom session.
 #[derive(Debug, Clone)]
@@ -52,6 +54,12 @@ pub struct AppState {
     pub pbkdf2_iterations: u32,
     pub acervo_dir: PathBuf,
     pub sync_token: String,
+    /// Estado de precache por sessão (#17): manifesto cacheado + progresso por cliente.
+    pub precache: Arc<RwLock<HashMap<String, SessaoPrecache>>>,
+    /// Configuração global do precache (limiar padrão, taxa por cliente, jitter).
+    pub precache_config: PrecacheConfig,
+    /// Próximo instante de envio permitido por cliente (pacing do limite de taxa).
+    pub taxa_slots: Arc<Mutex<HashMap<String, Arc<Mutex<Instant>>>>>,
 }
 
 impl AppState {
@@ -74,6 +82,9 @@ impl AppState {
             pbkdf2_iterations,
             acervo_dir,
             sync_token,
+            precache: Arc::new(RwLock::new(HashMap::new())),
+            precache_config: PrecacheConfig::from_env(),
+            taxa_slots: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

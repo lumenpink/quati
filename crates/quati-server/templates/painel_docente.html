@@ -35,6 +35,12 @@ textarea,input{width:100%;padding:.5rem;border-radius:6px;border:1px solid #4755
   </section>
 
   <section class="card">
+    <h2>Precache da Turma</h2>
+    <p id="pc-status">Aguardando os aparelhos baixarem a mídia da aula...</p>
+    <p><small>A partida pode ser liberada antes de 100%: quem ficou para trás recebe a versão leve da questão (sem vídeo) e continua baixando em segundo plano.</small></p>
+  </section>
+
+  <section class="card">
     <h2>Grupos da Turma</h2>
     <button onclick="ctrl({acao:'sortear_grupos'})">Sortear Grupos</button>
     <button onclick="ctrl({acao:'travar_grupos',travado:true})">Travar</button>
@@ -70,7 +76,14 @@ async function importarCsv(){
   const r=await fetch('/api/admin/turmas/importar-csv',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:document.getElementById('csv-in').value})});
   const d=await r.json();document.getElementById('csv-out').textContent=r.ok?`Importados: ${d.importados}`:d.erro;
 }
+function mostraPrecache(d){
+  if(!d||typeof d.percent!=='number')return;
+  document.getElementById('pc-status').textContent=
+    `Prontos: ${d.prontos_clientes}/${d.total_clientes} (${d.percent}%) — limiar ${d.limiar_percent}% ${d.portao_liberado?'✅ portão liberado':'⏳ abaixo do limiar'}`;
+}
+fetch(`/api/sessao/${SID}/precache/prontidao`).then(r=>r.json()).then(mostraPrecache).catch(()=>{});
 const es=new EventSource(`/api/sessao/${SID}/eventos`);
+es.addEventListener('precache_progresso',e=>mostraPrecache(JSON.parse(e.data)));
 es.addEventListener('estado_sincronizado',e=>{const d=JSON.parse(e.data);if(typeof d.etapa_idx==='number')etapaAtual=d.etapa_idx});
 es.addEventListener('slide_exibido',e=>{const d=JSON.parse(e.data);document.getElementById('notas').textContent=d.notas_docente||'(sem notas neste slide)'});
 es.addEventListener('grupos_atualizados',e=>{

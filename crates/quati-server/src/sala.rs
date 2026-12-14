@@ -477,7 +477,13 @@ pub async fn controle_handler(
                 })
             });
             state.publish_sse(&sessao_id, "questao_aberta", payload, None);
-            Ok(Json(json!({ "ok": true, "fase": nova_fase.as_str() })))
+            // #17: a abertura nunca é bloqueada pelo precache; a docente vê a
+            // prontidão da turma e quem ficou para trás recebe a versão leve
+            // no próprio aparelho (mídia pesada não cacheada é omitida).
+            let precache = crate::precache::snapshot_prontidao(&state, &sessao_id).await;
+            Ok(Json(
+                json!({ "ok": true, "fase": nova_fase.as_str(), "precache": precache }),
+            ))
         }
         ControleAcao::EncerrarQuestao => {
             let fase_atual =

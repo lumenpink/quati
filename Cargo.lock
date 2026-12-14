@@ -2514,12 +2514,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "http-range-header"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
-
-[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4299,7 +4293,7 @@ dependencies = [
 
 [[package]]
 name = "quati-core"
-version = "0.1.0-dev.11+20261211.5a6450d"
+version = "0.1.0-dev.12+20261214.fd7c7a8"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -4308,7 +4302,7 @@ dependencies = [
 
 [[package]]
 name = "quati-db"
-version = "0.1.0-dev.11+20261211.5a6450d"
+version = "0.1.0-dev.12+20261214.fd7c7a8"
 dependencies = [
  "sqlx",
  "tokio",
@@ -4316,11 +4310,13 @@ dependencies = [
 
 [[package]]
 name = "quati-server"
-version = "0.1.0-dev.11+20261211.5a6450d"
+version = "0.1.0-dev.12+20261214.fd7c7a8"
 dependencies = [
  "askama",
  "axum",
+ "bytes",
  "chrono",
+ "futures-util",
  "hex",
  "image",
  "joaju-quiz",
@@ -4335,12 +4331,11 @@ dependencies = [
  "sqlx",
  "tokio",
  "tokio-stream",
- "tower-http",
 ]
 
 [[package]]
 name = "quati-ui"
-version = "0.1.0-dev.11+20261211.5a6450d"
+version = "0.1.0-dev.12+20261214.fd7c7a8"
 dependencies = [
  "dioxus",
  "quati-core",
@@ -5936,23 +5931,13 @@ checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
- "futures-core",
  "futures-util",
  "http",
  "http-body",
- "http-body-util",
- "http-range-header",
- "httpdate",
- "mime",
- "mime_guess",
- "percent-encoding",
  "pin-project-lite",
- "tokio",
- "tokio-util",
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
  "url",
 ]
 
