@@ -108,30 +108,53 @@ function renderQuestao(d){
     b.onclick=()=>enviar(e,{tipo:t,ordem_indices_canonicos:order},false);opcoes.appendChild(b);
   }
 }
-/* Precache progressivo (#17): baixa a mídia da aula em segundo plano, com
-   jitter inicial e retomada via Range, confere sha-256 e guarda no Cache
-   Storage. Na hora da pergunta, a mídia toca do cache local do aparelho. */
+/* Precache progressivo (#17) com manifesto segmentado (#19): baixa a mídia
+   da aula em segundo plano, com jitter inicial. Assets grandes vêm em
+   segmentos lógicos via Range, cada um conferido (sha-256) e cacheado em
+   separado no Cache Storage; ao (re)entrar, o cliente inventaria o cache e
+   retoma do primeiro segmento faltante — recarregar a página perde no
+   máximo 1 segmento. Na exibição, o asset é remontado dos segmentos e o
+   hash completo é conferido; segmento adulterado é descartado e re-baixado
+   sem invalidar os demais. Na hora da pergunta, a mídia toca do aparelho. */
 const CID='c'+Math.random().toString(36).slice(2)+Date.now().toString(36),
 pcs=document.getElementById('pc-status');
-let pcMan=null,pcCache=null,pcProntos=0;
+let pcMan=null,pcCache=null,pcProntos=0;const pcFeitos={};
 async function shaHex(b){const h=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function reportar(){try{await fetch(`/api/sessao/${SID}/precache/progresso`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prontos:pcProntos,total:pcMan?pcMan.assets.length:0})})}catch(e){}}
-async function baixar(a){
-  if(pcCache){const hit=await pcCache.match(a.url);if(hit&&await shaHex(await hit.arrayBuffer())===a.sha256)return true}
-  let partes=[],got=0,tent=0;
-  while(got<a.bytes){
+function totalUnidades(){return pcMan?(pcMan.total_unidades||pcMan.assets.reduce((s,a)=>s+(a.segmentos?a.segmentos.length:1),0)):0}
+async function reportar(){try{await fetch(`/api/sessao/${SID}/precache/progresso`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prontos:pcProntos,total:totalUnidades()})})}catch(e){}}
+function chaveSeg(a,i){return a.url+'#seg='+i}
+function marcar(chave){if(!pcFeitos[chave]){pcFeitos[chave]=1;pcProntos++}}
+async function baixarFaixa(url,inicio,fim){
+  let partes=[],got=0,tent=0;const alvo=fim-inicio+1;
+  while(got<alvo){
     try{
-      const r=await fetch(a.url,{headers:{Range:`bytes=${got}-`,'X-Quati-Cliente':CID}});
-      if(r.status===200&&got>0){partes=[];got=0}
+      const r=await fetch(url,{headers:{Range:`bytes=${inicio+got}-${fim}`,'X-Quati-Cliente':CID}});
       if(!r.ok&&r.status!==206)throw new Error('http '+r.status);
       const rd=r.body.getReader();
       for(;;){const{done,value}=await rd.read();if(done)break;partes.push(value);got+=value.length}
-    }catch(e){if(++tent>10)return false;await new Promise(s=>setTimeout(s,Math.min(1000*tent,5000)))}
+    }catch(e){if(++tent>10)return null;await new Promise(s=>setTimeout(s,Math.min(1000*tent,5000)))}
   }
-  const blob=new Blob(partes);
-  if(await shaHex(await blob.arrayBuffer())!==a.sha256)return false;
+  return new Blob(partes).slice(0,alvo);
+}
+async function baixarSegmento(a,s){
+  const chave=chaveSeg(a,s.indice);
+  if(pcCache){const hit=await pcCache.match(chave);
+    if(hit){const buf=await hit.arrayBuffer();if(buf.byteLength===s.bytes&&await shaHex(buf)===s.sha256){marcar(chave);return true}await pcCache.delete(chave)}}
+  const blob=await baixarFaixa(a.url,s.inicio,s.fim);
+  if(!blob||await shaHex(await blob.arrayBuffer())!==s.sha256)return false;
+  if(pcCache)await pcCache.put(chave,new Response(blob));
+  marcar(chave);return true;
+}
+async function baixarInteiro(a){
+  if(pcCache){const hit=await pcCache.match(a.url);if(hit&&await shaHex(await hit.arrayBuffer())===a.sha256){marcar(a.url);return true}}
+  const blob=await baixarFaixa(a.url,0,a.bytes-1);
+  if(!blob||await shaHex(await blob.arrayBuffer())!==a.sha256)return false;
   if(pcCache)await pcCache.put(a.url,new Response(blob));
-  return true;
+  marcar(a.url);return true;
+}
+async function baixar(a){
+  if(a.segmentos&&a.segmentos.length){let ok=true;for(const s of a.segmentos){if(!await baixarSegmento(a,s))ok=false;await reportar()}return ok}
+  return baixarInteiro(a);
 }
 async function precache(){
   try{
@@ -139,23 +162,40 @@ async function precache(){
     pcMan=await r.json();
     if(window.caches)pcCache=await caches.open('quati-pc-'+SID);
     await new Promise(s=>setTimeout(s,Math.random()*(pcMan.jitter_max_ms||0)));
-    const assets=[...pcMan.assets].sort((x,y)=>x.bytes-y.bytes);
+    const assets=[...pcMan.assets].sort((x,y)=>x.bytes-y.bytes),total=totalUnidades();
     await reportar();
     for(const a of assets){
-      if(await baixar(a))pcProntos++;
-      pcs.textContent=`Baixando mídia da aula neste aparelho: ${pcProntos}/${assets.length}`;
+      await baixar(a);
+      pcs.textContent=`Baixando mídia da aula neste aparelho: ${pcProntos}/${total}`;
       await reportar();
     }
-    pcs.textContent=pcProntos>=assets.length?'Mídia da aula pronta neste aparelho ✓':`Mídia parcial neste aparelho: ${pcProntos}/${assets.length} (versão leve quando faltar)`;
+    pcs.textContent=pcProntos>=total?'Mídia da aula pronta neste aparelho ✓':`Mídia parcial neste aparelho: ${pcProntos}/${total} (versão leve quando faltar)`;
   }catch(e){}
 }
+async function blobDoAsset(a){
+  if(!pcCache||!a)return null;
+  if(a.segmentos&&a.segmentos.length){
+    const partes=[];
+    for(const s of a.segmentos){
+      const chave=chaveSeg(a,s.indice),hit=await pcCache.match(chave);
+      if(!hit)return null;
+      const buf=await hit.arrayBuffer();
+      if(buf.byteLength!==s.bytes||await shaHex(buf)!==s.sha256){await pcCache.delete(chave);baixarSegmento(a,s).catch(()=>{});return null}
+      partes.push(buf);
+    }
+    const blob=new Blob(partes);
+    return await shaHex(await blob.arrayBuffer())===a.sha256?blob:null;
+  }
+  const hit=await pcCache.match(a.url);
+  return hit?await hit.blob():null;
+}
 async function aplicarMidia(root){
-  if(!pcCache||!root)return;
+  if(!pcCache||!root||!pcMan)return;
   for(const el of root.querySelectorAll('img,video,audio')){
     const src=el.getAttribute('src');if(!src)continue;
     let path=src;try{path=new URL(src,location.href).pathname}catch(e){}
-    const hit=await pcCache.match(path);
-    if(hit){el.src=URL.createObjectURL(await hit.blob())}
+    const blob=await blobDoAsset(pcMan.assets.find(x=>x.url===path));
+    if(blob){el.src=URL.createObjectURL(blob)}
     else if(el.tagName==='VIDEO'||el.tagName==='AUDIO'){
       const d=document.createElement('div');d.className='card';
       d.textContent='Versão leve: mídia pesada ainda não baixada neste aparelho.';

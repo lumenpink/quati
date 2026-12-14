@@ -3,6 +3,11 @@
 //! limite de taxa no servidor, para eliminar o burst sincronizado de vídeo
 //! quando a docente libera uma questão. Na hora do jogo, a mídia toca do
 //! cache local do aparelho e o tráfego ao vivo volta a ser só mensagens curtas.
+//!
+//! Desde o #19, assets grandes são listados no manifesto como segmentos
+//! lógicos (faixas via Range, com sha-256 próprio) e o cliente cacheia
+//! segmento a segmento: recarregar a página no meio de um download perde no
+//! máximo o segmento em andamento, nunca o asset inteiro.
 
 use crate::auth::{AuthUser, DocenteUser};
 use crate::state::AppState;
@@ -42,6 +47,11 @@ pub struct PrecacheConfig {
     pub taxa_kbps: u64,
     /// Janela máxima do jitter inicial por cliente, em ms.
     pub jitter_max_ms: u64,
+    /// Tamanho de cada segmento do manifesto segmentado (#19), em bytes.
+    pub segmento_bytes: u64,
+    /// Assets maiores que isto (bytes) são listados por segmentos (#19);
+    /// menores continuam como item único no manifesto.
+    pub segmentar_acima_bytes: u64,
 }
 
 impl PrecacheConfig {
@@ -56,8 +66,25 @@ impl PrecacheConfig {
             limiar_padrao_percent: env_u64("QUATI_PRECACHE_LIMIAR", 90).min(100) as u8,
             taxa_kbps: env_u64("QUATI_PRECACHE_TAXA_KBPS", 512),
             jitter_max_ms: env_u64("QUATI_PRECACHE_JITTER_MS", 4_000),
+            segmento_bytes: env_u64("QUATI_PRECACHE_SEGMENTO_BYTES", 512 * 1024).max(1024),
+            segmentar_acima_bytes: env_u64("QUATI_PRECACHE_SEGMENTAR_ACIMA_BYTES", 1024 * 1024),
         }
     }
+}
+
+/// Um segmento lógico de um asset grande (#19): uma faixa de bytes do
+/// arquivo original, baixável via Range e com sha-256 próprio. A segmentação
+/// é só uma visão sobre o arquivo existente — nada é duplicado no servidor.
+#[derive(Debug, Clone, Serialize)]
+pub struct SegmentoManifesto {
+    /// Posição do segmento dentro do asset (0, 1, 2, ...).
+    pub indice: usize,
+    /// Primeiro byte do segmento (inclusive).
+    pub inicio: u64,
+    /// Último byte do segmento (inclusive).
+    pub fim: u64,
+    pub bytes: u64,
+    pub sha256: String,
 }
 
 /// Um asset de mídia no manifesto da sessão.
@@ -73,6 +100,51 @@ pub struct AssetManifesto {
     pub tipo: String,
     /// Mídia pesada (vídeo/áudio): é o que a versão leve omite.
     pub pesado: bool,
+    /// Segmentos lógicos (#19), presentes só em assets acima do limiar de
+    /// segmentação. O cliente baixa/confere/cacheia segmento a segmento e
+    /// retoma entre recarregamentos do primeiro segmento faltante.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub segmentos: Vec<SegmentoManifesto>,
+}
+
+impl AssetManifesto {
+    /// Unidades de progresso deste asset: 1 se inteiro, senão nº de segmentos.
+    pub fn unidades(&self) -> usize {
+        if self.segmentos.is_empty() {
+            1
+        } else {
+            self.segmentos.len()
+        }
+    }
+}
+
+/// Fatia `conteudo` em segmentos de até `segmento_bytes`, cada um com seu
+/// sha-256. Retorna vazio quando o asset não passa do limiar de segmentação.
+pub fn fatiar_segmentos(
+    conteudo: &[u8],
+    segmento_bytes: u64,
+    segmentar_acima_bytes: u64,
+) -> Vec<SegmentoManifesto> {
+    let total = conteudo.len() as u64;
+    if segmento_bytes == 0 || total <= segmentar_acima_bytes {
+        return Vec::new();
+    }
+    conteudo
+        .chunks(segmento_bytes as usize)
+        .enumerate()
+        .map(|(i, fatia)| {
+            let inicio = i as u64 * segmento_bytes;
+            let mut hasher = Sha256::new();
+            hasher.update(fatia);
+            SegmentoManifesto {
+                indice: i,
+                inicio,
+                fim: inicio + fatia.len() as u64 - 1,
+                bytes: fatia.len() as u64,
+                sha256: hex::encode(hasher.finalize()),
+            }
+        })
+        .collect()
 }
 
 /// Manifesto calculado de uma sessão (cacheado no estado em memória).
@@ -83,7 +155,17 @@ pub struct ManifestoPrecache {
     pub assets: Vec<AssetManifesto>,
 }
 
-/// Progresso reportado por um cliente (quantos assets já baixou e conferiu).
+impl ManifestoPrecache {
+    /// Total de unidades de progresso da sessão (#19): assets inteiros contam
+    /// 1; assets segmentados contam 1 por segmento. É o denominador do
+    /// progresso/prontidão reportado pelos clientes.
+    pub fn total_unidades(&self) -> usize {
+        self.assets.iter().map(|a| a.unidades()).sum()
+    }
+}
+
+/// Progresso reportado por um cliente, em unidades (#19): assets inteiros
+/// valem 1 e assets segmentados valem 1 por segmento conferido.
 #[derive(Debug, Clone, Default)]
 pub struct ProgressoCliente {
     pub prontos: usize,
@@ -118,10 +200,15 @@ fn tipo_midia(ext: &str) -> (&'static str, bool) {
 
 /// Varre `acervo/<slug>/` e monta o manifesto com tamanho e sha-256 de cada
 /// arquivo de mídia. Não duplica mídia: só indexa o que já está no disco.
-pub fn construir_manifesto(acervo_dir: &StdPath, roteiro_slug: &str) -> ManifestoPrecache {
+/// Assets acima do limiar ganham a lista de segmentos lógicos (#19).
+pub fn construir_manifesto(
+    acervo_dir: &StdPath,
+    roteiro_slug: &str,
+    config: &PrecacheConfig,
+) -> ManifestoPrecache {
     let base = acervo_dir.join(roteiro_slug);
     let mut assets = Vec::new();
-    coletar_assets(&base, &base, roteiro_slug, &mut assets);
+    coletar_assets(&base, &base, roteiro_slug, config, &mut assets);
     assets.sort_by(|a, b| a.path.cmp(&b.path));
     let total_bytes = assets.iter().map(|a| a.bytes).sum();
     ManifestoPrecache {
@@ -131,14 +218,20 @@ pub fn construir_manifesto(acervo_dir: &StdPath, roteiro_slug: &str) -> Manifest
     }
 }
 
-fn coletar_assets(base: &StdPath, dir: &StdPath, slug: &str, out: &mut Vec<AssetManifesto>) {
+fn coletar_assets(
+    base: &StdPath,
+    dir: &StdPath,
+    slug: &str,
+    config: &PrecacheConfig,
+    out: &mut Vec<AssetManifesto>,
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            coletar_assets(base, &path, slug, out);
+            coletar_assets(base, &path, slug, config, out);
         } else if path.is_file() {
             let ext = path
                 .extension()
@@ -160,6 +253,8 @@ fn coletar_assets(base: &StdPath, dir: &StdPath, slug: &str, out: &mut Vec<Asset
                 .to_string_lossy()
                 .replace('\\', "/");
             let (tipo, pesado) = tipo_midia(&ext);
+            let segmentos =
+                fatiar_segmentos(&bytes, config.segmento_bytes, config.segmentar_acima_bytes);
             out.push(AssetManifesto {
                 url: format!("/acervo/{slug}/{rel}"),
                 bytes: bytes.len() as u64,
@@ -167,6 +262,7 @@ fn coletar_assets(base: &StdPath, dir: &StdPath, slug: &str, out: &mut Vec<Asset
                 path: rel,
                 tipo: tipo.to_string(),
                 pesado,
+                segmentos,
             });
         }
     }
@@ -188,13 +284,15 @@ async fn manifesto_da_sessao(
     }
     let acervo_dir = state.acervo_dir.clone();
     let slug = roteiro_slug.to_string();
-    let manifesto = tokio::task::spawn_blocking(move || construir_manifesto(&acervo_dir, &slug))
-        .await
-        .unwrap_or_else(|_| ManifestoPrecache {
-            gerado_em: Utc::now().to_rfc3339(),
-            total_bytes: 0,
-            assets: Vec::new(),
-        });
+    let config = state.precache_config.clone();
+    let manifesto =
+        tokio::task::spawn_blocking(move || construir_manifesto(&acervo_dir, &slug, &config))
+            .await
+            .unwrap_or_else(|_| ManifestoPrecache {
+                gerado_em: Utc::now().to_rfc3339(),
+                total_bytes: 0,
+                assets: Vec::new(),
+            });
     let mut map = state.precache.write().await;
     let entry = map
         .entry(sessao_id.to_string())
@@ -215,7 +313,7 @@ pub async fn snapshot_prontidao(state: &AppState, sessao_id: &str) -> Value {
                 entry
                     .manifesto
                     .as_ref()
-                    .map(|m| m.assets.len())
+                    .map(|m| m.total_unidades())
                     .unwrap_or(0),
             ),
             None => (
@@ -331,7 +429,10 @@ pub async fn manifesto_handler(
         "limiar_percent": limiar,
         "jitter_max_ms": state.precache_config.jitter_max_ms,
         "taxa_kbps": state.precache_config.taxa_kbps,
+        "segmento_bytes": state.precache_config.segmento_bytes,
+        "segmentar_acima_bytes": state.precache_config.segmentar_acima_bytes,
         "total_bytes": manifesto.total_bytes,
+        "total_unidades": manifesto.total_unidades(),
         "assets": manifesto.assets
     })))
 }
@@ -662,7 +763,7 @@ mod tests {
         std::fs::write(slug_dir.join("foto.webp"), b"img").unwrap();
         std::fs::write(base.join("aula-01/roteiro.toml"), b"titulo='x'").unwrap();
 
-        let m = construir_manifesto(&base, "aula-01");
+        let m = construir_manifesto(&base, "aula-01", &PrecacheConfig::from_env());
         assert_eq!(m.assets.len(), 2);
         let video = m
             .assets
@@ -680,6 +781,80 @@ mod tests {
             .unwrap();
         assert!(!foto.pesado);
         assert_eq!(m.total_bytes, 14);
+        // Assets pequenos não segmentam: 1 unidade de progresso cada.
+        assert!(m.assets.iter().all(|a| a.segmentos.is_empty()));
+        assert_eq!(m.total_unidades(), 2);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn segmentos_so_acima_do_limiar_e_hashes_conferem() {
+        let conteudo: Vec<u8> = (0..2_500u32).map(|i| (i % 251) as u8).collect();
+        // Abaixo (ou igual) ao limiar: sem segmentação.
+        assert!(fatiar_segmentos(&conteudo, 1_000, 2_500).is_empty());
+        assert!(fatiar_segmentos(&conteudo, 1_000, 4_096).is_empty());
+
+        let segs = fatiar_segmentos(&conteudo, 1_000, 1_024);
+        assert_eq!(segs.len(), 3);
+        assert_eq!(
+            (segs[0].inicio, segs[0].fim, segs[0].bytes),
+            (0, 999, 1_000)
+        );
+        assert_eq!(
+            (segs[1].inicio, segs[1].fim, segs[1].bytes),
+            (1_000, 1_999, 1_000)
+        );
+        assert_eq!(
+            (segs[2].inicio, segs[2].fim, segs[2].bytes),
+            (2_000, 2_499, 500)
+        );
+        // Cada hash confere com a fatia correspondente do arquivo original.
+        for s in &segs {
+            let fatia = &conteudo[s.inicio as usize..=s.fim as usize];
+            let mut h = Sha256::new();
+            h.update(fatia);
+            assert_eq!(s.sha256, hex::encode(h.finalize()));
+        }
+        // Segmentos remontam o arquivo inteiro, sem buracos nem sobreposição.
+        let remontado: Vec<u8> = segs
+            .iter()
+            .flat_map(|s| conteudo[s.inicio as usize..=s.fim as usize].to_vec())
+            .collect();
+        assert_eq!(remontado, conteudo);
+    }
+
+    #[test]
+    fn manifesto_segmenta_video_grande() {
+        let base = std::env::temp_dir().join(format!("quati_pc_seg_{}", std::process::id()));
+        let slug_dir = base.join("aula-02/ativos");
+        std::fs::create_dir_all(&slug_dir).unwrap();
+        let clip: Vec<u8> = (0..3_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(slug_dir.join("clip.mp4"), &clip).unwrap();
+        std::fs::write(slug_dir.join("foto.webp"), b"img").unwrap();
+
+        let mut config = PrecacheConfig::from_env();
+        config.segmento_bytes = 1_000;
+        config.segmentar_acima_bytes = 1_024;
+        let m = construir_manifesto(&base, "aula-02", &config);
+        let video = m
+            .assets
+            .iter()
+            .find(|a| a.path.ends_with("clip.mp4"))
+            .unwrap();
+        assert_eq!(video.segmentos.len(), 3);
+        assert_eq!(video.unidades(), 3);
+        let foto = m
+            .assets
+            .iter()
+            .find(|a| a.path.ends_with("foto.webp"))
+            .unwrap();
+        assert!(foto.segmentos.is_empty());
+        assert_eq!(foto.unidades(), 1);
+        assert_eq!(m.total_unidades(), 4);
+        // O hash do asset completo continua sendo o do arquivo inteiro.
+        let mut h = Sha256::new();
+        h.update(&clip);
+        assert_eq!(video.sha256, hex::encode(h.finalize()));
         let _ = std::fs::remove_dir_all(&base);
     }
 }
