@@ -50,10 +50,19 @@ jobs:
       # Mesmo passo do workflow canonico, sem o token: o registro Cargo
       # da Gambi e publico para leitura (auth-required: false), entao o
       # espelho resolve as dependencias internas de forma anonima.
+      # Diferenca do espelho (diagnostico do run 49831232730): em job de
+      # conteiner o GitHub forca HOME=/github/home, mas a imagem fixa
+      # CARGO_HOME=/root/.cargo — gravar so em $HOME/.cargo deixa o
+      # cargo sem ver o registro ("registry index was not found"). Por
+      # isso o indice vai pros dois lugares.
       - name: "Configure Gambi Cargo Registry"
         run: |
           mkdir -p "$HOME/.cargo"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          if [ -n "${CARGO_HOME:-}" ] && [ "$CARGO_HOME" != "$HOME/.cargo" ]; then
+            mkdir -p "$CARGO_HOME"
+            printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$CARGO_HOME/config.toml"
+          fi
 
       - name: "Format Check"
         run: cargo fmt --check
@@ -94,11 +103,17 @@ jobs:
       - name: "Registrar workspace como safe.directory"
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # Registro Cargo da Gambi so com o indice, leitura anonima.
+      # Registro Cargo da Gambi so com o indice, leitura anonima, nos
+      # dois lugares (HOME do GitHub x CARGO_HOME da imagem, idem ao
+      # job de check).
       - name: "Configure Gambi Cargo Registry"
         run: |
           mkdir -p "$HOME/.cargo"
           printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+          if [ -n "${CARGO_HOME:-}" ] && [ "$CARGO_HOME" != "$HOME/.cargo" ]; then
+            mkdir -p "$CARGO_HOME"
+            printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$CARGO_HOME/config.toml"
+          fi
 
       - name: "Build quati-server for aarch64-linux-android"
         run: cargo build --release --target aarch64-linux-android -p quati-server
