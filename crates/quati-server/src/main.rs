@@ -36,5 +36,19 @@ async fn main() {
         .await
         .expect("failed to bind TCP listener");
     println!("quati-server listening on http://{bind_addr}");
+    // #22: anuncia uma URL por interface de rede, com a porta efetiva,
+    // para a turma saber onde entrar (0.0.0.0 nao e endereco utilizavel).
+    let porta = listener.local_addr().map(|a| a.port()).unwrap_or_else(|_| {
+        bind_addr
+            .rsplit(':')
+            .next()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(3000)
+    });
+    for linha in
+        quati_server::rede::linhas_de_anuncio(&quati_server::rede::ips_das_interfaces(), porta)
+    {
+        println!("{linha}");
+    }
     axum::serve(listener, app).await.expect("axum server error");
 }

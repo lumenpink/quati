@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Endereços de acesso ao levantar (#22): o servidor passa a imprimir
+  uma URL por interface de rede não-loopback, com a porta efetiva do
+  bind (respeitando `QUATI_BIND`), pronta para a turma usar; se só
+  houver loopback, imprime um aviso claro de que apenas o acesso local
+  está disponível. Antes, a única linha era `listening on
+  http://0.0.0.0:3000`, que não é endereço utilizável por ninguém.
 - Bootstrap de primeiro acesso (#23): com a tabela `usuarios` vazia, o
   servidor aceita o login genérico predefinido e documentado
   (`docente`/`quati`, igual em todas as instalações), criando a conta

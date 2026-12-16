@@ -18,6 +18,22 @@ recebem a versão leve da pergunta. Ajustes por ambiente:
 - `QUATI_PRECACHE_SEGMENTO_BYTES` — tamanho do segmento (padrão 512 KiB)
 - `QUATI_PRECACHE_SEGMENTAR_ACIMA_BYTES` — segmentar assets acima de (padrão 1 MiB)
 
+## Endereços de acesso (#22)
+
+Ao levantar, além da linha do bind, o servidor imprime uma URL por
+interface de rede não-loopback, com a porta efetiva — é esse endereço
+que a turma usa para entrar:
+
+```
+quati-server listening on http://0.0.0.0:3000
+  alunos: http://192.168.0.10:3000
+  alunos: http://10.0.0.5:3000
+```
+
+Se nenhuma interface externa for encontrada, o servidor avisa que só o
+acesso local está disponível, em vez de deixar o `0.0.0.0` como única
+pista.
+
 ## Primeiro acesso (#23)
 
 Numa instalação nova, com o banco ainda sem nenhuma conta, o servidor
