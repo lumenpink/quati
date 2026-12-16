@@ -4293,7 +4293,7 @@ dependencies = [
 
 [[package]]
 name = "quati-core"
-version = "0.1.0-dev.19+20261214.35372b0"
+version = "0.1.0-dev.32+20261216.346905a"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -4302,7 +4302,7 @@ dependencies = [
 
 [[package]]
 name = "quati-db"
-version = "0.1.0-dev.19+20261214.35372b0"
+version = "0.1.0-dev.32+20261216.346905a"
 dependencies = [
  "sqlx",
  "tokio",
@@ -4310,7 +4310,7 @@ dependencies = [
 
 [[package]]
 name = "quati-server"
-version = "0.1.0-dev.19+20261214.35372b0"
+version = "0.1.0-dev.32+20261216.346905a"
 dependencies = [
  "askama",
  "axum",
@@ -4336,7 +4336,7 @@ dependencies = [
 
 [[package]]
 name = "quati-ui"
-version = "0.1.0-dev.19+20261214.35372b0"
+version = "0.1.0-dev.32+20261216.346905a"
 dependencies = [
  "dioxus",
  "quati-core",

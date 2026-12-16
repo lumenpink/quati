@@ -14,6 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   houver loopback, imprime um aviso claro de que apenas o acesso local
   está disponível. Antes, a única linha era `listening on
   http://0.0.0.0:3000`, que não é endereço utilizável por ninguém.
+- Bootstrap de primeiro acesso (#23): com a tabela `usuarios` vazia, o
+  servidor aceita o login genérico predefinido e documentado
+  (`docente`/`quati`, igual em todas as instalações), criando a conta
+  docente inicial com `deve_trocar_senha` forçado — a troca de senha é
+  exigida na tela de login antes das demais operações. Assim que existe
+  qualquer usuário real, a credencial genérica é recusada
+  (fail-closed). Antes, uma instalação nova não tinha conta nenhuma,
+  nenhum cadastro e nenhum caminho para entrar.
+- Espelho de CI no GitHub Actions (#26): novo `.github/workflows/ci.yml`
+  espelha os dois jobs canônicos da Forgejo (`check` na imagem
+  `gost-ci-cross` e `build-android` na imagem `gost-ci-android`, ambas
+  via GHCR) com guarda `github.server_url == 'https://github.com'`, sem
+  nenhum passo de instalação e sem segredos — o registro Cargo da Gambi
+  é lido de forma pública/anônima. O espelho **não publica**: o passo de
+  publish do binário Android segue exclusivo do workflow canônico da
+  Forgejo, que fica intocado; no lugar, o build do GitHub sobe o binário
+  como artefato do run para download imediato. Merge continua sendo
+  pela forja (padrão da onda 1 de CI externa).
 
 ### Fixed
 - Publicação do binário Android na CI (#20): o passo Publish passa a

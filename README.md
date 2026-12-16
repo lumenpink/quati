@@ -34,6 +34,23 @@ Se nenhuma interface externa for encontrada, o servidor avisa que só o
 acesso local está disponível, em vez de deixar o `0.0.0.0` como única
 pista.
 
+## Primeiro acesso (#23)
+
+Numa instalação nova, com o banco ainda sem nenhuma conta, o servidor
+aceita um **login genérico predefinido, igual em todas as instalações**:
+
+- **Usuário:** `docente`
+- **Senha:** `quati`
+
+Esse login cria a conta docente inicial já marcada para **troca de
+senha obrigatória**: ao entrar, a tela de login pede a definição da
+senha pessoal antes de qualquer outra operação, e é essa senha nova que
+vale dali em diante. Assim que existe qualquer conta real no banco, a
+credencial genérica é **recusada** (fail-closed) — ela só serve para o
+primeiro acesso de uma instalação vazia. Depois da troca, crie as
+demais contas (docentes, estudantes, turmas) pelos fluxos normais do
+sistema.
+
 ## Publicação do binário Android (#20)
 
 A CI publica o `quati-server` (aarch64-linux-android) no registro de
@@ -43,6 +60,17 @@ publicação é idempotente: ele remove o arquivo versionado antes do PUT
 — o Forgejo rejeita PUT sobre arquivo existente, e republicar a mesma
 versão não pode quebrar a esteira (regressão do run 14, coberta por
 `crates/quati-server/tests/m4_publish_idempotency_tests.rs`).
+
+## CI no GitHub Actions (#26)
+
+Além da esteira canônica da Forgejo, os checks e o build Android rodam
+espelhados no GitHub Actions (`.github/workflows/ci.yml`, imagens
+`gost-ci-cross`/`gost-ci-android` do GHCR), no padrão da onda 1 de CI
+externa. O espelho **não publica**: o publish do pacote segue exclusivo
+da Forgejo; o build do GitHub disponibiliza o binário
+`quati-server-aarch64-linux-android` como artefato do run, para baixar
+e testar sem esperar a fila da Gambi. O merge continua sendo pela
+forja.
 
 ## Conformidade GOST
 
