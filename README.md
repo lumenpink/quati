@@ -45,6 +45,17 @@ publicação é idempotente: ele remove o arquivo versionado antes do PUT
 versão não pode quebrar a esteira (regressão do run 14, coberta por
 `crates/quati-server/tests/m4_publish_idempotency_tests.rs`).
 
+## CI no GitHub Actions (#26)
+
+Além da esteira canônica da Forgejo, os checks e o build Android rodam
+espelhados no GitHub Actions (`.github/workflows/ci.yml`, imagens
+`gost-ci-cross`/`gost-ci-android` do GHCR), no padrão da onda 1 de CI
+externa. O espelho **não publica**: o publish do pacote segue exclusivo
+da Forgejo; o build do GitHub disponibiliza o binário
+`quati-server-aarch64-linux-android` como artefato do run, para baixar
+e testar sem esperar a fila da Gambi. O merge continua sendo pela
+forja.
+
 ## Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** e o perfil **[Lilya](https://lilya.2lp.in)** (`2.3.0`).
