@@ -18,6 +18,23 @@ recebem a versão leve da pergunta. Ajustes por ambiente:
 - `QUATI_PRECACHE_SEGMENTO_BYTES` — tamanho do segmento (padrão 512 KiB)
 - `QUATI_PRECACHE_SEGMENTAR_ACIMA_BYTES` — segmentar assets acima de (padrão 1 MiB)
 
+## Primeiro acesso (#23)
+
+Numa instalação nova, com o banco ainda sem nenhuma conta, o servidor
+aceita um **login genérico predefinido, igual em todas as instalações**:
+
+- **Usuário:** `docente`
+- **Senha:** `quati`
+
+Esse login cria a conta docente inicial já marcada para **troca de
+senha obrigatória**: ao entrar, a tela de login pede a definição da
+senha pessoal antes de qualquer outra operação, e é essa senha nova que
+vale dali em diante. Assim que existe qualquer conta real no banco, a
+credencial genérica é **recusada** (fail-closed) — ela só serve para o
+primeiro acesso de uma instalação vazia. Depois da troca, crie as
+demais contas (docentes, estudantes, turmas) pelos fluxos normais do
+sistema.
+
 ## Publicação do binário Android (#20)
 
 A CI publica o `quati-server` (aarch64-linux-android) no registro de
