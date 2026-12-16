@@ -15,6 +15,14 @@ use sqlx::{Row, SqlitePool};
 pub const SESSION_COOKIE_NAME: &str = "quati_session";
 pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 100_000;
 
+/// Login genérico predefinido do primeiro acesso (#23), documentado no
+/// README e igual em todas as instalações. Só é aceito enquanto a tabela
+/// `usuarios` estiver vazia; a conta criada nasce com
+/// `deve_trocar_senha = 1` e a credencial é recusada assim que existe
+/// qualquer usuário real (fail-closed).
+pub const BOOTSTRAP_USERNAME: &str = "docente";
+pub const BOOTSTRAP_PASSWORD: &str = "quati";
+
 /// Authenticated user extracted from persistent `quati_session` cookie.
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -132,11 +140,63 @@ pub struct LoginResponse {
     pub deve_trocar_senha: bool,
 }
 
+/// Bootstrap do primeiro acesso (#23): se a credencial genérica foi
+/// apresentada e a tabela `usuarios` está vazia, cria a conta docente
+/// inicial (senha genérica, `deve_trocar_senha = 1`) e devolve seu id.
+/// Com qualquer usuário existente, a credencial genérica é recusada.
+async fn bootstrap_primeiro_acesso(
+    state: &AppState,
+    username: &str,
+    senha: &str,
+) -> Result<Option<String>, (StatusCode, Json<Value>)> {
+    if username != BOOTSTRAP_USERNAME || senha != BOOTSTRAP_PASSWORD {
+        return Ok(None);
+    }
+
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM usuarios")
+        .fetch_one(&state.pool)
+        .await
+        .map_err(internal_err)?;
+    if total > 0 {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "erro": "Credenciais inválidas" })),
+        ));
+    }
+
+    let hash =
+        hash_password_phc(BOOTSTRAP_PASSWORD, state.pbkdf2_iterations).map_err(internal_str_err)?;
+    let now = Utc::now().to_rfc3339();
+    let usuario_id = quati_core::new_uuid_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO usuarios (id, username, nome_exibicao, password_hash, deve_trocar_senha, password_updated_at, papel, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?, 'docente', ?)
+        "#,
+    )
+    .bind(&usuario_id)
+    .bind(BOOTSTRAP_USERNAME)
+    .bind("Docente")
+    .bind(&hash)
+    .bind(&now)
+    .bind(&now)
+    .execute(&state.pool)
+    .await
+    .map_err(internal_err)?;
+
+    Ok(Some(usuario_id))
+}
+
 /// `POST /api/auth/login`
 pub async fn login_handler(
     State(state): State<AppState>,
     Json(req): Json<LoginRequest>,
 ) -> Result<Response, (StatusCode, Json<Value>)> {
+    // #23: a credencial genérica é tratada antes do login normal — com
+    // usuários no banco ela é recusada mesmo que coincida com uma senha
+    // ainda não trocada da conta inicial.
+    bootstrap_primeiro_acesso(&state, req.username.trim(), &req.senha).await?;
+
     let row = sqlx::query(
         r#"
         SELECT id, username, nome_exibicao, password_hash, deve_trocar_senha, papel
