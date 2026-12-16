@@ -4321,6 +4321,7 @@ dependencies = [
  "image",
  "joaju-quiz",
  "joaju-slides",
+ "libc",
  "pbkdf2",
  "quati-core",
  "quati-db",

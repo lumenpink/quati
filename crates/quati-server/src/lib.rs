@@ -6,6 +6,7 @@ pub mod csv_import;
 pub mod editor;
 pub mod pbkdf2_auth;
 pub mod precache;
+pub mod rede;
 pub mod reports;
 pub mod sala;
 pub mod sse;
