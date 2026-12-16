@@ -1,0 +1,111 @@
+# Espelho de checks e build pro GitHub Actions.
+# Canonico (Gambi): .forgejo/workflows/ci.yml — este arquivo espelha os
+# dois jobs de la (check e build-android). Nenhum segredo aqui e nenhum
+# passo de publicacao: o publish do binario Android continua exclusivo
+# de casa, no workflow canonico. No lugar dele, o build do GitHub sobe
+# o binario como artefato do run, pra baixar e testar sem esperar a
+# esteira da Gambi. Merge continua sendo pela forja (ticket #26).
+name: CI (checks)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: "Check — fmt, clippy, testes, GOST"
+    # Guarda: se a Forgejo ler este arquivo pelo fallback, o job e pulado.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    container:
+      # Mesma imagem hermetica da fabrica, vinda do GHCR: nenhum passo
+      # de instalacao de dependencias e permitido neste workflow.
+      image: ghcr.io/lumenpink/gost-ci-cross:latest
+    # Diferenca admitida do espelho (ticket #26): o compilador de
+    # workflows do GitHub trata chaves de env sem distinguir caixa e
+    # rejeita o arquivo inteiro quando no_proxy e NO_PROXY aparecem
+    # juntos no mesmo mapa. Aqui fica so a forma minuscula.
+    env:
+      no_proxy: "localhost,127.0.0.1,gambi.2lp.in,crates.2lp.in"
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Passo so do espelho (ticket #26): em job de conteiner, o
+      # safe.directory que o checkout registra vale so pra HOME
+      # temporaria dele; sem registrar de novo, os passos seguintes
+      # morrem por dubious ownership.
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Mesmo passo do workflow canonico, sem o token: o registro Cargo
+      # da Gambi e publico para leitura (auth-required: false), entao o
+      # espelho resolve as dependencias internas de forma anonima.
+      - name: "Configure Gambi Cargo Registry"
+        run: |
+          mkdir -p "$HOME/.cargo"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+
+      - name: "Format Check"
+        run: cargo fmt --check
+
+      - name: "Clippy Check (Zero Warnings)"
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: "Run Tests"
+        run: cargo test --all-targets
+
+      - name: "GOST Compliance Audit"
+        run: |
+          if command -v cccp >/dev/null 2>&1; then
+            cccp check --strict
+          fi
+
+  build-android:
+    name: "Build Android (aarch64-linux-android)"
+    # Guarda: se a Forgejo ler este arquivo pelo fallback, o job e pulado.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    needs: [check]
+    container:
+      image: ghcr.io/lumenpink/gost-ci-android:latest
+    env:
+      no_proxy: "localhost,127.0.0.1,gambi.2lp.in,crates.2lp.in"
+      CC_aarch64_linux_android: aarch64-linux-android24-clang
+      AR_aarch64_linux_android: llvm-ar
+      CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: aarch64-linux-android24-clang
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Passo so do espelho (ticket #26): idem ao job de check — sem o
+      # safe.directory, o git do conteiner recusa o workspace.
+      - name: "Registrar workspace como safe.directory"
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Registro Cargo da Gambi so com o indice, leitura anonima.
+      - name: "Configure Gambi Cargo Registry"
+        run: |
+          mkdir -p "$HOME/.cargo"
+          printf '[registries.gambi]\nindex = "sparse+https://gambi.2lp.in/api/packages/lumen/cargo/"\n' > "$HOME/.cargo/config.toml"
+
+      - name: "Build quati-server for aarch64-linux-android"
+        run: cargo build --release --target aarch64-linux-android -p quati-server
+
+      # Sem publish no espelho: o binario sobe como artefato do run.
+      - name: "Upload Android binary as run artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: quati-server-aarch64-linux-android
+          path: target/aarch64-linux-android/release/quati-server
