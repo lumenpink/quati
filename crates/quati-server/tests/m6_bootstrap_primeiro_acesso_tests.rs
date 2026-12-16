@@ -51,10 +51,7 @@ async fn http_post(
 }
 
 async fn spawn_server(tag: &str) -> (SocketAddr, sqlx::SqlitePool, tokio::task::JoinHandle<()>) {
-    let db_path = std::env::temp_dir().join(format!(
-        "quati_m6_{tag}_{}.db",
-        std::process::id()
-    ));
+    let db_path = std::env::temp_dir().join(format!("quati_m6_{tag}_{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db_path);
     let url = format!("sqlite://{}", db_path.display());
     let pool = connect_and_migrate(&url).await.unwrap();
