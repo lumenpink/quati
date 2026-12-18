@@ -35,7 +35,7 @@ use crate::sync::{
     sync_sessoes_handler,
 };
 use crate::ui::{
-    login_page_handler, painel_docente_page_handler, projecao_page_handler,
+    inicio_page_handler, login_page_handler, painel_docente_page_handler, projecao_page_handler,
     sala_estudante_page_handler,
 };
 use axum::extract::State;
@@ -56,6 +56,7 @@ pub fn app_router_with_state(state: AppState) -> Router {
         .route("/health", get(health_handler))
         .route("/", get(login_page_handler))
         .route("/login", get(login_page_handler))
+        .route("/inicio", get(inicio_page_handler))
         .route("/sala/{id}", get(sala_estudante_page_handler))
         .route("/docente/{id}", get(painel_docente_page_handler))
         .route("/projecao/{id}", get(projecao_page_handler))

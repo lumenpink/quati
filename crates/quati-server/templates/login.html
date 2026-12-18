@@ -54,7 +54,7 @@ fl.onsubmit=async e=>{
   if(!r.ok){msg.textContent=d.erro||'Erro no login';return}
   if(d.deve_trocar_senha){fs.su.value=fl.u.value;fs.sp.value=fl.p.value;fl.classList.add('hidden');fs.classList.remove('hidden');msg.textContent='Primeiro acesso: defina sua senha pessoal.';return}
   msg.textContent='Autenticado! Redirecionando...';
-  location.href=new URLSearchParams(location.search).get('next')||'/';
+  location.href=new URLSearchParams(location.search).get('next')||'/inicio';
 };
 fs.onsubmit=async e=>{
   e.preventDefault();msg.textContent='Atualizando senha...';
@@ -62,7 +62,7 @@ fs.onsubmit=async e=>{
   const d=await r.json();
   if(!r.ok){msg.textContent=d.erro||'Falha ao atualizar';return}
   msg.textContent='Senha salva! Redirecionando...';
-  location.href=new URLSearchParams(location.search).get('next')||'/';
+  location.href=new URLSearchParams(location.search).get('next')||'/inicio';
 };
 </script>
 </body>
