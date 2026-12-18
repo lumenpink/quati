@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quati — Início</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0f172a;color:#f8fafc;padding:1rem}
+main{max-width:720px;margin:0 auto}
+h1{font-size:1.35rem}
+.card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:1rem;margin-bottom:1rem}
+.card h2{margin:0 0 .35rem;font-size:1.1rem}
+.meta{color:#cbd5e1;font-size:.9rem;margin:0 0 .5rem}
+a.btn{display:inline-block;padding:.55rem .8rem;border-radius:8px;background:#0ea5e9;color:#0f172a;font-weight:700;text-decoration:none;font-size:.9rem;margin:.25rem .25rem 0 0}
+a.btn.sec{background:#334155;color:#f8fafc}
+.vazio{color:#cbd5e1}
+</style>
+</head>
+<body>
+<main>
+  <h1>Quati — Olá, {{ nome_exibicao }}</h1>
+  {% if eh_docente %}
+  <p><a class="btn sec" href="/editor">Editor de roteiros</a></p>
+  {% endif %}
+  {% if sessoes.is_empty() %}
+  <p class="vazio">Nenhuma sessão criada ainda.</p>
+  {% else %}
+  {% for s in sessoes %}
+  <section class="card">
+    <h2>{{ s.titulo }}</h2>
+    <p class="meta">Turma {{ s.turma_nome }} — fase: {{ s.fase }}</p>
+    {% if eh_docente %}
+    <a class="btn" href="/docente/{{ s.id }}">Painel docente</a>
+    <a class="btn sec" href="/projecao/{{ s.id }}">Projeção</a>
+    {% else %}
+    <a class="btn" href="/sala/{{ s.id }}">Entrar na sala</a>
+    {% endif %}
+  </section>
+  {% endfor %}
+  {% endif %}
+</main>
+</body>
+</html>

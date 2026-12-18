@@ -37,6 +37,54 @@ pub struct AuthUser {
 #[derive(Debug, Clone)]
 pub struct DocenteUser(pub AuthUser);
 
+/// Busca o usuário dono do token de sessão cru, se a sessão estiver
+/// válida (não revogada, não expirada, usuário ativo).
+async fn buscar_usuario_por_token(
+    pool: &SqlitePool,
+    token: &str,
+) -> Result<Option<AuthUser>, sqlx::Error> {
+    let token_hash = sha256_hex(token);
+    let now = Utc::now().to_rfc3339();
+
+    let row = sqlx::query(
+        r#"
+        SELECT u.id, u.username, u.nome_exibicao, u.papel, u.deve_trocar_senha
+        FROM sessoes_auth s
+        JOIN usuarios u ON u.id = s.usuario_id
+        WHERE s.token_hash = ?
+          AND s.revogado = 0
+          AND s.expira_em > ?
+          AND u.ativo = 1
+          AND u.deleted_at IS NULL
+        "#,
+    )
+    .bind(&token_hash)
+    .bind(&now)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(|r| AuthUser {
+        usuario_id: r.get("id"),
+        username: r.get("username"),
+        nome_exibicao: r.get("nome_exibicao"),
+        papel: r.get("papel"),
+        deve_trocar_senha: r.get::<i64, _>("deve_trocar_senha") != 0,
+    }))
+}
+
+/// Variante não-falha de `AuthUser` (#29): devolve o usuário da sessão
+/// do cookie, ou `None` quando não há sessão válida. Para páginas que
+/// mudam de comportamento conforme quem pede (ex.: a raiz serve o login
+/// a quem não entrou e redireciona quem já entrou), sem transformar
+/// "não autenticado" em erro.
+pub async fn usuario_opcional(headers: &HeaderMap, state: &AppState) -> Option<AuthUser> {
+    let token = extract_cookie(headers, SESSION_COOKIE_NAME)?;
+    buscar_usuario_por_token(&state.pool, &token)
+        .await
+        .ok()
+        .flatten()
+}
+
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = (StatusCode, Json<Value>);
 
@@ -51,45 +99,20 @@ impl FromRequestParts<AppState> for AuthUser {
             )
         })?;
 
-        let token_hash = sha256_hex(&token);
-        let now = Utc::now().to_rfc3339();
+        let user = buscar_usuario_por_token(&state.pool, &token)
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "erro": e.to_string() })),
+                )
+            })?;
 
-        let row = sqlx::query(
-            r#"
-            SELECT u.id, u.username, u.nome_exibicao, u.papel, u.deve_trocar_senha
-            FROM sessoes_auth s
-            JOIN usuarios u ON u.id = s.usuario_id
-            WHERE s.token_hash = ?
-              AND s.revogado = 0
-              AND s.expira_em > ?
-              AND u.ativo = 1
-              AND u.deleted_at IS NULL
-            "#,
-        )
-        .bind(&token_hash)
-        .bind(&now)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|e| {
+        user.ok_or_else(|| {
             (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "erro": e.to_string() })),
-            )
-        })?;
-
-        let Some(r) = row else {
-            return Err((
                 StatusCode::UNAUTHORIZED,
                 Json(json!({ "erro": "Sessão inválida ou expirada" })),
-            ));
-        };
-
-        Ok(AuthUser {
-            usuario_id: r.get("id"),
-            username: r.get("username"),
-            nome_exibicao: r.get("nome_exibicao"),
-            papel: r.get("papel"),
-            deve_trocar_senha: r.get::<i64, _>("deve_trocar_senha") != 0,
+            )
         })
     }
 }

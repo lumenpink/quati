@@ -34,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pela forja (padrão da onda 1 de CI externa).
 
 ### Fixed
+- Aterrissagem pós-login (#29): `GET /` e `GET /login` passam a olhar a
+  sessão — com sessão válida e senha em dia, respondem 303 para a nova
+  página inicial `/inicio` (lista as sessões, com links para painel,
+  projeção e editor); sem sessão ou com troca de senha pendente,
+  continuam servindo a tela de login. Antes, o pós-login e o pós-troca
+  de senha redirecionavam para `/`, que é a própria tela de login, e
+  não havia como sair dela pela interface.
 - Publicação do binário Android na CI (#20): o passo Publish passa a
   remover o arquivo versionado antes do PUT (idempotente, mesmo padrão
   já usado para o `latest`), porque o Forgejo rejeita PUT sobre arquivo
