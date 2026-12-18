@@ -40,7 +40,9 @@ async fn http_req(
             json_body.len()
         )
     } else {
-        format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\n{cookie_hdr}Connection: close\r\n\r\n")
+        format!(
+            "{method} {path} HTTP/1.1\r\nHost: localhost\r\n{cookie_hdr}Connection: close\r\n\r\n"
+        )
     };
     let mut stream = TcpStream::connect(addr).await.unwrap();
     stream.write_all(req.as_bytes()).await.unwrap();
@@ -240,11 +242,13 @@ async fn test_inicio_lista_sessao_com_links_e_exige_sessao() {
     inserir_usuario(&pool, "doc1", "prof", "senha123").await;
 
     let now = Utc::now().to_rfc3339();
-    sqlx::query("INSERT INTO turmas (id, nome, ano_letivo, updated_at) VALUES ('t713', '713', 2026, ?)")
-        .bind(&now)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO turmas (id, nome, ano_letivo, updated_at) VALUES ('t713', '713', 2026, ?)",
+    )
+    .bind(&now)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query("INSERT INTO sessoes (id, turma_id, roteiro_slug, titulo, modo_participacao, formacao_grupos, status, fase, origin_node, updated_at) VALUES ('s1', 't713', 'cin-01', 'Cinemática', 'individual', 'manual', 'aguardando', 'aguardando', 'tablet', ?)")
         .bind(&now)
         .execute(&pool)
