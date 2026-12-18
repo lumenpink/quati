@@ -200,6 +200,41 @@ async fn test_raiz_com_troca_pendente_permanece_no_login() {
 }
 
 #[tokio::test]
+async fn test_next_local_respeitado_e_next_externo_ignorado() {
+    // Endurecimento pós-mutação (fase 7): os mutantes do filtro do
+    // ?next= sobreviviam sem este teste.
+    let (addr, pool, server) = spawn_server("next").await;
+    inserir_usuario(&pool, "doc1", "prof", "senha123").await;
+
+    let login = http_post(
+        addr,
+        "/api/auth/login",
+        None,
+        &json!({ "username": "prof", "senha": "senha123" }),
+    )
+    .await;
+    assert_eq!(login.status, 200);
+    let cookie = login.set_cookie.expect("cookie do login");
+
+    // ?next= local é respeitado.
+    let r = http_get(addr, "/?next=/docente/s1", Some(&cookie)).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.location.as_deref(), Some("/docente/s1"));
+
+    // ?next= protocol-relative (//host) NÃO é respeitado: cai no /inicio.
+    let r = http_get(addr, "/?next=//evil.example", Some(&cookie)).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.location.as_deref(), Some("/inicio"));
+
+    // ?next= absoluto externo idem.
+    let r = http_get(addr, "/login?next=https://evil.example", Some(&cookie)).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.location.as_deref(), Some("/inicio"));
+
+    server.abort();
+}
+
+#[tokio::test]
 async fn test_inicio_lista_sessao_com_links_e_exige_sessao() {
     let (addr, pool, server) = spawn_server("inicio").await;
     inserir_usuario(&pool, "doc1", "prof", "senha123").await;
