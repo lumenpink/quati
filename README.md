@@ -51,6 +51,23 @@ primeiro acesso de uma instalação vazia. Depois da troca, crie as
 demais contas (docentes, estudantes, turmas) pelos fluxos normais do
 sistema.
 
+## Depois de entrar (#29)
+
+`GET /` e `GET /login` olham a sessão de quem pede:
+
+- **sem sessão válida** — servem a tela de login, como sempre;
+- **sessão válida com troca de senha pendente** — continuam na tela de
+  login, onde o fluxo de troca forçada acontece;
+- **sessão válida e senha em dia** — respondem **303 para `/inicio`**.
+
+`/inicio` é a página inicial de quem entrou: lista as sessões
+existentes (título, turma e fase) com atalhos para o painel docente
+(`/docente/{id}`) e a projeção (`/projecao/{id}`) quando o papel é
+docente, e um atalho para o editor (`/editor`). Sem sessão, `/inicio`
+não é servida. O parâmetro `?next=` do login segue valendo: quem foi
+parar na tela de login vindo de uma página protegida volta para ela
+depois de autenticar.
+
 ## Publicação do binário Android (#20)
 
 A CI publica o `quati-server` (aarch64-linux-android) no registro de
