@@ -89,6 +89,13 @@ da Forgejo; o build do GitHub disponibiliza o binário
 e testar sem esperar a fila da Gambi. O merge continua sendo pela
 forja.
 
+## Versão canônica
+
+O artefato publicado carrega sempre a versão do `VERSION` do commit que
+o gerou; o bump roda na esteira pós-merge e a CI falha se os carimbos
+divergirem ou se uma versão for republicada. Desenho completo em
+[`docs/versao-canonica.md`](docs/versao-canonica.md).
+
 ## Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** e o perfil **[Lilya](https://lilya.2lp.in)** (`2.3.0`).

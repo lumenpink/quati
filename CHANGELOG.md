@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Conformidade à versão canônica (#31, regra-mãe gost#87): o `VERSION`
+  volta a andar a cada merge pelo job `version-bump` pós-merge na
+  esteira (regra do cccp, commit com `[skip ci]`); a CI ganha fail-fast
+  de carimbo (`scripts/check-version.sh`: `VERSION` × `Cargo.toml` ×
+  pacote) e a publicação passa a usar a versão integral do `VERSION`,
+  sem `DELETE` versionado — versão já existente no registro falha com
+  `ERR_VERSION_REPUBLISH`. O caminho `latest` segue só como alias.
+  Desenho em `docs/versao-canonica.md`.
+
 ### Added
 - Endereços de acesso ao levantar (#22): o servidor passa a imprimir
   uma URL por interface de rede não-loopback, com a porta efetiva do
