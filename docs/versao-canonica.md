@@ -1,5 +1,7 @@
 # Versão canônica do artefato (gost#87, quati#31)
 
+Mecanismo em produção desde 2026-12-19 (PR #32, merge `e55e4db`).
+
 Regra-mãe: lumen/gost#87 — todo artefato distribuído carrega exatamente a
 versão canônica do commit de onde foi construído, a que o cccp calcula e
 que está no `VERSION` da main naquele commit. Versão é identidade, não
