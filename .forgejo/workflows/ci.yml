@@ -45,6 +45,66 @@ jobs:
             cccp check --strict
           fi
 
+  version-bump:
+    name: Version Bump pós-merge (cccp)
+    runs-on: ubuntu-latest
+    needs: [check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    container:
+      image: gambi.2lp.in/lumen/gost-ci-cross:latest
+    steps:
+      - name: Checkout repository (histórico completo)
+        uses: https://gambi.2lp.in/actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calcular versão pela regra do cccp e commitar de volta
+        run: |
+          # Guarda anti-laço: o commit de bump (ou qualquer [skip ci])
+          # não pode gerar um novo bump.
+          HEAD_SUBJECT="$(git log -1 --format=%s)"
+          case "$HEAD_SUBJECT" in
+            *"[skip ci]"*|"chore(version): bump"*)
+              echo "HEAD já é commit de bump/[skip ci]; nada a fazer."
+              exit 0
+              ;;
+          esac
+
+          # CI hermética: sem cccp na imagem, o conserto é na imagem
+          # gost-ci — nunca instalar em runtime (gost#87, quati#31).
+          if ! command -v cccp >/dev/null 2>&1; then
+            echo "ERR_CCCP_AUSENTE: cccp não encontrado na imagem gost-ci-cross; corrigir a imagem, não o workflow." >&2
+            exit 1
+          fi
+
+          OLD_VERSION="$(tr -d '[:space:]' < VERSION)"
+          cccp gen-version -f dev -w
+          NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
+
+          if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
+            echo "Versão já sincronizada ($NEW_VERSION); nenhum commit necessário."
+            exit 0
+          fi
+
+          git config user.name "Quati Version Bot"
+          git config user.email "bot@2lp.in"
+          git add -u
+          git commit -m "chore(version): bump para ${NEW_VERSION} (ref #31) [skip ci]"
+
+          for attempt in 1 2 3 4 5; do
+            if git push origin main; then
+              echo "✓ Commit de bump publicado na main: ${NEW_VERSION}"
+              break
+            fi
+            echo "⚠️ Push do bump falhou (tentativa $attempt/5). Reexecutando pull --rebase..."
+            git pull --rebase origin main || true
+            sleep 3
+            if [ "$attempt" -eq 5 ]; then
+              echo "ERR_BUMP_PUSH: não foi possível publicar o commit de bump após 5 tentativas." >&2
+              exit 1
+            fi
+          done
+
   build-android:
     name: Build Android (aarch64-linux-android)
     runs-on: ubuntu-latest
@@ -69,6 +129,11 @@ jobs:
             printf '[registries.gambi]\ntoken = "Bearer %s"\n' "$RAW_TOKEN" > "$HOME/.cargo/credentials.toml"
           fi
 
+      - name: Version Stamp Check (fail-fast, gost#87)
+        run: |
+          PKG_VERSION="$(tr -d '[:space:]' < VERSION)"
+          bash scripts/check-version.sh "$PKG_VERSION"
+
       - name: Build quati-server for aarch64-linux-android
         run: cargo build --release --target aarch64-linux-android -p quati-server
 
@@ -79,11 +144,23 @@ jobs:
         run: |
           BIN_PATH="target/aarch64-linux-android/release/quati-server"
           DEST_NAME="quati-server-aarch64-linux-android"
-          VERSION=$(head -n 1 VERSION | cut -d'+' -f1 | tr -d ' \r\n')
+          # Versão canônica integral do commit gerador (com metadados
+          # +data.hash): é a identidade do pacote, sem recortes.
+          VERSION=$(tr -d ' \r\n' < VERSION)
           RAW_TOKEN="${TOKEN#Bearer }"
 
-          curl -s -X DELETE -H "Authorization: token $RAW_TOKEN" \
-            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/${VERSION}/${DEST_NAME}" 2>/dev/null || true
+          bash scripts/check-version.sh "$VERSION"
+
+          # Versão é identidade, não rótulo (gost#87 ponto 3): se esta
+          # versão já existe no registro, republicar é proibido — falha
+          # ruidosa, sem DELETE nem sobrescrita.
+          EXISTING_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: token $RAW_TOKEN" \
+            "https://gambi.2lp.in/api/packages/lumen/generic/quati-server/${VERSION}/${DEST_NAME}")
+          if [ "$EXISTING_CODE" = "200" ]; then
+            echo "ERR_VERSION_REPUBLISH: quati-server ${VERSION} já existe no registro; republicação sob a mesma versão é proibida (gost#87)." >&2
+            exit 1
+          fi
 
           curl -s -f --http1.1 --retry 3 -X PUT \
             -H "Authorization: token $RAW_TOKEN" \

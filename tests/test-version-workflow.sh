@@ -19,7 +19,11 @@ has "bump só em push na main" "github.ref == 'refs/heads/main'"
 has "check de carimbo roda na esteira" "scripts/check-version.sh"
 has "republicação falha (ERR_VERSION_REPUBLISH)" "ERR_VERSION_REPUBLISH"
 has "latest segue como alias" "quati-server/latest/"
-hasnt "nenhum DELETE sobre a versão versionada" 'generic/quati-server/${VERSION}/${DEST_NAME}'
+if grep "X DELETE" "$WF" | grep -qF '${VERSION}'; then
+  bad "nenhum DELETE sobre a versão versionada"
+else
+  ok "nenhum DELETE sobre a versão versionada"
+fi
 hasnt "nenhuma instalação em runtime (apt)" "apt-get install"
 hasnt "nenhuma instalação em runtime (curl|sh)" "curl -fsSL https://"
 

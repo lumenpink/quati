@@ -8,8 +8,15 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+fn repo_root() -> PathBuf {
+    // crates/quati-server -> raiz do workspace
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+}
+
 fn run_suite(script: &str) {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = repo_root();
     let path = root.join("tests").join(script);
     let output = Command::new("bash")
         .arg(&path)
