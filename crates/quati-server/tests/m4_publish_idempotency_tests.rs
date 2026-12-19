@@ -1,13 +1,16 @@
 //! #20 — Publicação do binário Android idempotente.
 //!
-//! Regressão do run 14: o passo Publish do workflow fazia PUT do pacote
-//! genérico versionado sem remover o arquivo antes; o Forgejo rejeita
-//! PUT sobre arquivo existente, então quando `VERSION` não avançou entre
-//! dois pushes na main (run 10 e run 14, ambos `0.1.0-dev.12`) a
-//! publicação falhou com exit 22 do curl e o binário novo nunca chegou
-//! ao registro. Este teste fixa o contrato no próprio workflow: o DELETE
-//! do arquivo versionado precisa existir e vir antes do PUT versionado
-//! (mesmo padrão já usado para o `latest`).
+//! Contrato original (#20): o passo Publish fazia PUT do pacote genérico
+//! versionado removendo o arquivo antes, porque o Forgejo rejeita PUT
+//! sobre arquivo existente e, quando o `VERSION` não avançava entre dois
+//! pushes na main, a publicação falhava (run 14, `0.1.0-dev.12`).
+//!
+//! Contrato atual (#31, regra-mãe gost#87): o `VERSION` volta a andar a
+//! cada merge (job `version-bump` pós-merge), e republicar conteúdo sob
+//! a mesma versão é proibido — versão é identidade, não rótulo. O DELETE
+//! versionado saiu do workflow: se a versão já existe no registro, o
+//! passo de publicação falha com `ERR_VERSION_REPUBLISH` antes do PUT.
+//! A "idempotência" do #20 vira fail-fast nomeado, não sobrescrita.
 
 use std::path::PathBuf;
 
@@ -39,18 +42,32 @@ fn pos_comando_versionado(workflow: &str, metodo: &str) -> Option<usize> {
 }
 
 #[test]
-fn publish_remove_versao_antes_do_put() {
+fn publish_nao_remove_versao_antes_do_put() {
     let workflow = workflow_ci();
 
+    assert!(
+        pos_comando_versionado(&workflow, "-X PUT").is_some(),
+        "o workflow deve publicar o pacote versionado com PUT"
+    );
+    assert!(
+        pos_comando_versionado(&workflow, "-X DELETE").is_none(),
+        "o passo Publish NÃO pode remover o arquivo versionado: \
+         republicar sob a mesma versão é proibido (gost#87, quati#31)"
+    );
+}
+
+#[test]
+fn publish_falha_se_versao_ja_existe_no_registro() {
+    let workflow = workflow_ci();
+
+    let check = workflow
+        .find("ERR_VERSION_REPUBLISH")
+        .expect("o passo Publish deve falhar com ERR_VERSION_REPUBLISH se a versão já existir");
     let put = pos_comando_versionado(&workflow, "-X PUT")
         .expect("o workflow deve publicar o pacote versionado com PUT");
-    let delete = pos_comando_versionado(&workflow, "-X DELETE").expect(
-        "o passo Publish deve remover o arquivo versionado antes do PUT \
-         (o Forgejo rejeita PUT sobre arquivo de pacote genérico existente)",
-    );
 
     assert!(
-        delete < put,
-        "o DELETE do pacote versionado deve vir antes do PUT no passo Publish"
+        check < put,
+        "a conferência de existência (ERR_VERSION_REPUBLISH) deve vir antes do PUT versionado"
     );
 }
