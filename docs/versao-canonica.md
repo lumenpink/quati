@@ -65,3 +65,9 @@ merge; pacote, `Cargo.toml` e `VERSION` dizem sempre o mesmo número.
   do `VERSION`) falha no `check-version.sh` — suíte
   `tests/test-version-check.sh` e run de teste.
 - `VERSION` da main andando com os merges (commit de bump visível).
+
+Registro da fase 7 do #31: `cargo mutants --in-diff` sobre o diff do
+ciclo retornou "No mutants to filter" — o ciclo não toca código de
+produção Rust (só workflow, script shell, testes e documentação), logo
+não há mutantes a matar; os mutantes do carimbo (versões divergentes)
+são mortos pelas fixtures de `tests/test-version-check.sh`.
